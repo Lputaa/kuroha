@@ -41,6 +41,8 @@ const CJK_RE = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/;
 const KANA_RE = /[\u3041-\u309f\u30a0-\u30ff]/;
 const LATIN_RE = /[A-Za-z]/;
 const DIGIT_RE = /[0-9]/;
+const INLINE_TAG_RE = /\[\s*[^\[\]\s]{1,20}\s*\]/g;
+const BILABIAL_KANA = 'まみむめもばびぶべぼぱぴぷぺぽ';
 
 const PAUSE_LONG = '。！？.!?;；:：…—';
 const PAUSE_SHORT = '，、,';
@@ -164,9 +166,10 @@ function emitSyllable(
   closureMs: number
 ): void {
   const n = Math.max(1, s.visemes.length);
-  const tail = s.closed ? closureMs : 0;
-  const body = Math.max(40, totalMs - closureMs - tail);
-  b.push('REST', closureMs, charIndex);
+  const lead = closureMs > 0 ? closureMs : 0;
+  const tail = s.closed && closureMs > 0 ? closureMs : 0;
+  const body = Math.max(40, totalMs - lead - tail);
+  if (lead > 0) b.push('REST', lead, charIndex);
   const each = body / n;
   for (const v of s.visemes) b.push(v, each, charIndex);
   if (tail > 0) b.push('REST', tail, charIndex);
@@ -234,23 +237,24 @@ function toHiragana(ch: string): string {
 function emitKana(b: TimelineBuilder, ch: string, charIndex: number, rate: number): void {
   const hira = toHiragana(ch);
   if (hira === 'ー') {
-    b.extendLast(120 / rate);
+    b.extendLast(140 / rate);
     return;
   }
   if (hira === 'ん' || hira === 'っ') {
-    b.push('REST', 90 / rate, charIndex);
+    b.push('REST', 80 / rate, charIndex);
     return;
   }
   const glide = 'ゃゅょ'.indexOf(hira);
   if (glide >= 0) {
-    emitSyllable(b, { visemes: SMALL_GLIDE[glide], closed: false }, charIndex, 150 / rate, 20 / rate);
+    emitSyllable(b, { visemes: SMALL_GLIDE[glide], closed: false }, charIndex, 160 / rate, 0);
     return;
   }
   for (const row of KANA_ROWS) {
     const i = row.indexOf(hira);
     if (i >= 0) {
       const vowel = 'AIUEO'[i % 5] as Viseme;
-      emitSyllable(b, { visemes: [vowel], closed: false }, charIndex, 170 / rate, 30 / rate);
+      const closure = BILABIAL_KANA.includes(hira) ? 28 / rate : 0;
+      emitSyllable(b, { visemes: [vowel], closed: false }, charIndex, 185 / rate, closure);
       return;
     }
   }
@@ -314,11 +318,65 @@ function emitLatinWord(
   units.forEach((u, k) => {
     const idx = startIndex + Math.min(w.length - 1, k * stride);
     const visemes = u.vowel ? vowelGroupToVisemes(u.vowel) : (['E'] as Viseme[]);
+    const hasBilabial = /[pbmfv]/.test(u.cons);
     const total =
-      ((u.cons ? 55 : 0) + (u.vowel ? 110 * Math.max(1, visemes.length) : 60)) / rate;
-    emitSyllable(b, { visemes, closed: false }, idx, total, u.cons ? 50 / rate : 10 / rate);
+      ((u.cons ? 55 : 0) + (u.vowel ? 120 * Math.max(1, visemes.length) : 60)) / rate;
+    emitSyllable(b, { visemes, closed: false }, idx, total, hasBilabial ? 32 / rate : 0);
   });
-  b.push('REST', 30 / rate, startIndex + w.length - 1);
+  if (w.length > 3) b.push('REST', 20 / rate, startIndex + w.length - 1);
+}
+
+function mergeAdjacentVisemes(segments: VisemeSegment[]): VisemeSegment[] {
+  const merged: VisemeSegment[] = [];
+  for (const s of segments) {
+    if (s.durMs <= 0) continue;
+    const last = merged[merged.length - 1];
+    if (last && last.viseme === s.viseme) {
+      last.durMs += s.durMs;
+    } else {
+      merged.push({ ...s });
+    }
+  }
+  let t = 0;
+  for (const s of merged) {
+    s.startMs = t;
+    t += s.durMs;
+  }
+  return merged;
+}
+
+function consolidateSegments(
+  segments: VisemeSegment[],
+  minVowelMs = 95,
+  minRestMs = 55
+): VisemeSegment[] {
+  if (segments.length <= 1) return mergeAdjacentVisemes(segments);
+
+  // Absorb ultra-short REST flickers flanked by active vowels so the jaw does not snap shut mid-phrase.
+  let pass1 = mergeAdjacentVisemes(segments).map((s) => ({ ...s }));
+  for (let i = 1; i < pass1.length - 1; i++) {
+    const prev = pass1[i - 1];
+    const cur = pass1[i];
+    const next = pass1[i + 1];
+    if (cur.viseme === 'REST' && cur.durMs < minRestMs && prev.viseme !== 'REST' && next.viseme !== 'REST') {
+      cur.viseme = prev.viseme;
+    }
+  }
+  pass1 = mergeAdjacentVisemes(pass1);
+
+  // Fold ultra-short vowel flickers into an adjacent active vowel while keeping total duration exact.
+  for (let i = 0; i < pass1.length; i++) {
+    const cur = pass1[i];
+    if (cur.viseme === 'REST' || cur.durMs >= minVowelMs) continue;
+    const prev = i > 0 ? pass1[i - 1] : null;
+    const next = i + 1 < pass1.length ? pass1[i + 1] : null;
+    if (prev && prev.viseme !== 'REST') {
+      cur.viseme = prev.viseme;
+    } else if (next && next.viseme !== 'REST') {
+      cur.viseme = next.viseme;
+    }
+  }
+  return mergeAdjacentVisemes(pass1);
 }
 
 /**
@@ -327,8 +385,10 @@ function emitLatinWord(
  */
 export async function buildVisemeTimeline(text: string, rate = 1): Promise<VisemeTimeline> {
   const safeRate = Math.min(2.5, Math.max(0.5, rate));
+  // Preserve UTF-16 char indices for Web Speech boundary events while ignoring [emotion] tags
+  const cleanText = text.replace(INLINE_TAG_RE, (m) => ' '.repeat(m.length));
   // 含假名即视为日文：此时汉字不查拼音（否则「語」会被读成中文 yu），改用兜底口型
-  const isJapanese = KANA_RE.test(text);
+  const isJapanese = KANA_RE.test(cleanText);
   const pinyin = isJapanese ? null : await loadPinyin();
   const b = new TimelineBuilder();
 
@@ -342,7 +402,7 @@ export async function buildVisemeTimeline(text: string, rate = 1): Promise<Visem
     latinBuf = '';
   };
 
-  for (const ch of Array.from(text)) {
+  for (const ch of Array.from(cleanText)) {
     const idx = utf16;
     utf16 += ch.length;
 
@@ -359,8 +419,8 @@ export async function buildVisemeTimeline(text: string, rate = 1): Promise<Visem
         b,
         syllable ? pinyinToVisemes(syllable) : fallbackVisemes(ch),
         idx,
-        (isJapanese ? 170 : 200) / safeRate,
-        (isJapanese ? 30 : 40) / safeRate
+        (isJapanese ? 185 : 200) / safeRate,
+        isJapanese ? 0 : 28 / safeRate
       );
     } else if (KANA_RE.test(ch)) {
       emitKana(b, ch, idx, safeRate);
@@ -382,19 +442,23 @@ export async function buildVisemeTimeline(text: string, rate = 1): Promise<Visem
   }
   flushLatin();
 
-  return { segments: b.segments, totalMs: b.t };
+  const segments = consolidateSegments(b.segments);
+  const totalMs = segments.reduce((sum, seg) => sum + seg.durMs, 0);
+  return { segments, totalMs };
 }
 
 export function scaleTimeline(tl: VisemeTimeline, factor: number): VisemeTimeline {
-  if (!Number.isFinite(factor) || factor <= 0 || Math.abs(factor - 1) < 0.01) return tl;
-  return {
-    totalMs: tl.totalMs * factor,
-    segments: tl.segments.map((s) => ({
-      ...s,
-      startMs: s.startMs * factor,
-      durMs: s.durMs * factor,
-    })),
-  };
+  const scaledRaw =
+    !Number.isFinite(factor) || factor <= 0 || Math.abs(factor - 1) < 0.01
+      ? tl.segments
+      : tl.segments.map((s) => ({
+          ...s,
+          startMs: s.startMs * factor,
+          durMs: s.durMs * factor,
+        }));
+  const segments = consolidateSegments(scaledRaw);
+  const totalMs = segments.reduce((sum, seg) => sum + seg.durMs, 0);
+  return { segments, totalMs };
 }
 
 export function concatTimelines(list: VisemeTimeline[]): VisemeTimeline {

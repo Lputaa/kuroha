@@ -17,6 +17,19 @@ import {
   type Viseme,
   type VisemeTimeline,
 } from './viseme';
+import {
+  buildEmotionTimeline,
+  computeSpeechExpressionTarget,
+  createNeutralExpressionSample,
+  detectSpeechEmotionFromText,
+  normalizeSpeechEmotion,
+  resolveEmotionAtProgress,
+  type EmotionTimelineSegment,
+  type SpeechEmotion,
+  type SpeechExpressionSample,
+} from './speechEmotion';
+
+export type { SpeechEmotion, SpeechExpressionSample } from './speechEmotion';
 
 export type SpeechEngineId = 'browser' | 'cloud';
 export type SpeechStatus = 'idle' | 'preparing' | 'speaking' | 'error';
@@ -56,9 +69,16 @@ export interface SpeechErrorInfo {
   message: string;
 }
 
+export interface SpeechEnqueueOptions {
+  jobId?: string;
+  onEnd?: (reason: 'done' | 'stopped' | 'error') => void;
+}
+
 export interface SpeechUiState {
   status: SpeechStatus;
   error: SpeechErrorInfo | null;
+  activeEmotion: SpeechEmotion | null;
+  queueLength: number;
   settings: SpeechSettings;
   voices: SpeechVoiceOption[];
   browserAvailable: boolean;
@@ -88,7 +108,8 @@ const VISEME_SHAPES: Record<Viseme, MouthShape> = {
 };
 
 const START_TIMEOUT_MS = 6000;
-const RELEASE_MS = 180;
+const RELEASE_MS = 260;
+const EXPR_RELEASE_MS = 900;
 /** 合成器状态轮询间隔：用于兜底不触发 onstart / onend 的网络音色 */
 const POLL_MS = 60;
 /** 已开始朗读后，合成器静默多久视为该分块结束 */
@@ -153,6 +174,15 @@ interface SpeechChunk {
   timeline: VisemeTimeline;
 }
 
+interface QueuedSpeechItem {
+  text: string;
+  jobId?: string;
+  onEnd?: (reason: 'done' | 'stopped' | 'error') => void;
+}
+
+const MAX_SPEECH_QUEUE = 10;
+const DOUBLE_SUBMIT_WINDOW_MS = 500;
+
 export class SpeechEngine {
   private settings: SpeechSettings;
   private status: SpeechStatus = 'idle';
@@ -184,12 +214,22 @@ export class SpeechEngine {
   private voiceHasBoundary = false;
   private paceScale = 1;
   private readonly shape: MouthShape = { open: 0, form: 0.25, funnel: 0, pucker: 0 };
+  private emotionTimeline: EmotionTimelineSegment[] = [];
+  private currentEmotion: SpeechEmotion = 'santai';
+  private exprWeight = 0;
+  private readonly exprState: SpeechExpressionSample = createNeutralExpressionSample();
+  private readonly exprTarget: SpeechExpressionSample = createNeutralExpressionSample();
 
-  private ctx: AudioContext | null = null;
+  private sharedCtx: AudioContext | null = null;
   private source: AudioBufferSourceNode | null = null;
   private analyser: AnalyserNode | null = null;
   private pcm: Uint8Array<ArrayBuffer> | null = null;
   private amplitude = 0;
+  private cloudAbort: AbortController | null = null;
+  private queue: QueuedSpeechItem[] = [];
+  private activeText = '';
+  private activeEnqueuedAt = 0;
+  private activeOnEnd: ((reason: 'done' | 'stopped' | 'error') => void) | null = null;
 
   constructor() {
     this.settings = loadSettings();
@@ -204,6 +244,16 @@ export class SpeechEngine {
         addEventListener?: (type: string, listener: () => void) => void;
       };
       synth.addEventListener?.('voiceschanged', this.refreshVoices);
+    }
+
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      const unlockAudio = () => {
+        if (this.sharedCtx && this.sharedCtx.state === 'suspended') {
+          void this.sharedCtx.resume().catch(() => undefined);
+        }
+      };
+      window.addEventListener('pointerdown', unlockAudio, { passive: true });
+      window.addEventListener('keydown', unlockAudio, { passive: true });
     }
 
     this.snapshot = this.buildSnapshot();
@@ -236,15 +286,109 @@ export class SpeechEngine {
     this.emit();
   }
 
-  public async speak(text: string): Promise<void> {
+  public async speak(text: string, options?: SpeechEnqueueOptions): Promise<void> {
     const trimmed = text.trim();
     if (!trimmed) return;
 
-    this.stop();
-    const token = ++this.token;
+    this.interruptCurrent();
+    await this.startUtterance({ text: trimmed, ...options });
+  }
+
+  public enqueue(text: string, options?: SpeechEnqueueOptions): boolean {
+    const trimmed = text.trim();
+    if (!trimmed) return false;
+
+    const now = performance.now();
+    if (
+      !options?.jobId &&
+      (this.status === 'preparing' || this.status === 'speaking') &&
+      trimmed === this.activeText &&
+      now - this.activeEnqueuedAt < DOUBLE_SUBMIT_WINDOW_MS
+    ) {
+      return false;
+    }
+
+    if (this.status === 'idle' || this.status === 'error') {
+      void this.startUtterance({ text: trimmed, ...options });
+      return true;
+    }
+
+    if (this.queue.length >= MAX_SPEECH_QUEUE) {
+      const dropped = this.queue.shift();
+      dropped?.onEnd?.('stopped');
+    }
+    this.queue.push({ text: trimmed, ...options });
+    this.emit();
+    return true;
+  }
+
+  public clearQueue(): void {
+    if (this.queue.length === 0) return;
+    const pending = this.queue.splice(0, this.queue.length);
+    this.emit();
+    for (const item of pending) {
+      item.onEnd?.('stopped');
+    }
+  }
+
+  public stop(): void {
+    const hadQueued = this.queue.length > 0;
+    const pending = this.queue.splice(0, this.queue.length);
+    const prevOnEnd = this.activeOnEnd;
+    this.activeOnEnd = null;
+    this.activeText = '';
+    this.token += 1;
+    this.teardownPlayback();
+    this.endAt = performance.now();
+    this.chunks = [];
+    this.chunkIndex = 0;
+    if (this.status !== 'idle') {
+      this.setStatus('idle', null);
+    } else if (hadQueued) {
+      this.emit();
+    }
+    for (const item of pending) {
+      item.onEnd?.('stopped');
+    }
+    prevOnEnd?.('stopped');
+  }
+
+  private interruptCurrent(): void {
+    const pending = this.queue.splice(0, this.queue.length);
+    const prevOnEnd = this.activeOnEnd;
+    this.activeOnEnd = null;
+    this.activeText = '';
+    this.token += 1;
+    this.teardownPlayback();
+    this.endAt = performance.now();
+    this.chunks = [];
+    this.chunkIndex = 0;
+    for (const item of pending) {
+      item.onEnd?.('stopped');
+    }
+    prevOnEnd?.('stopped');
+  }
+
+  private async startUtterance(item: QueuedSpeechItem): Promise<void> {
+    const trimmed = item.text.trim();
+    if (!trimmed) {
+      item.onEnd?.('done');
+      return;
+    }
+
+    this.token += 1;
+    const token = this.token;
+    this.teardownPlayback();
+    this.chunks = [];
+    this.chunkIndex = 0;
+    this.activeText = trimmed;
+    this.activeEnqueuedAt = performance.now();
+    this.activeOnEnd = item.onEnd ?? null;
     this.paceScale = 1;
     this.voiceHasBoundary = false;
     this.chunkHadBoundary = false;
+    this.emotionTimeline = [];
+    this.currentEmotion = detectSpeechEmotionFromText(trimmed, this.settings.cloudVoice);
     this.setStatus('preparing', null);
 
     try {
@@ -257,25 +401,84 @@ export class SpeechEngine {
       if (token !== this.token) return;
       this.teardownPlayback();
       this.endAt = performance.now();
-      this.setStatus('error', toSpeechError(err));
+      const cb = this.activeOnEnd;
+      this.activeOnEnd = null;
+      this.activeText = '';
+      cb?.('error');
+      const next = this.queue.shift();
+      if (next) {
+        void this.startUtterance(next);
+      } else {
+        this.setStatus('error', toSpeechError(err));
+      }
     }
   }
 
-  public stop(): void {
-    this.token += 1;
-    this.teardownPlayback();
-    this.endAt = performance.now();
-    this.chunks = [];
-    this.chunkIndex = 0;
-    if (this.status !== 'idle') {
-      this.setStatus('idle', null);
+  public sampleExpression(out: SpeechExpressionSample, dtSec: number): boolean {
+    const dt = Math.max(0.001, Math.min(dtSec, 0.08));
+    const now = performance.now();
+
+    if (
+      this.status === 'idle' &&
+      !this.speaking &&
+      !this.awaitingStart &&
+      this.exprWeight <= 0.004 &&
+      now > this.endAt + EXPR_RELEASE_MS
+    ) {
+      this.emotionTimeline = [];
+      return false;
     }
+
+    if (this.speaking) {
+      const elapsedMs = Math.max(0, now - this.startedAt - this.shiftMs);
+      const totalMs = this.timeline?.totalMs ?? 0;
+      const progress = totalMs > 0 ? clamp(elapsedMs / totalMs, 0, 1) : 0;
+      const emo = resolveEmotionAtProgress(this.emotionTimeline, progress);
+      if (emo !== this.currentEmotion) {
+        this.currentEmotion = emo;
+        this.emit();
+      }
+      const amp = this.analyser ? this.amplitude : clamp(this.shape.open, 0, 1);
+      computeSpeechExpressionTarget(emo, elapsedMs / 1000, amp, this.exprTarget);
+    }
+
+    const kWeight = this.speaking ? 7.0 : 2.8;
+    const wAlpha = 1 - Math.exp(-kWeight * dt);
+    this.exprWeight += ((this.speaking ? 1 : 0) - this.exprWeight) * wAlpha;
+
+    const fAlpha = 1 - Math.exp(-(this.speaking ? 8.0 : 4.0) * dt);
+    const hAlpha = 1 - Math.exp(-(this.speaking ? 7.5 : 4.2) * dt);
+    const st = this.exprState;
+    const tg = this.exprTarget;
+
+    st.emotion = this.speaking ? tg.emotion : st.emotion;
+    st.weight = this.exprWeight;
+    st.eyeOpenMul += (tg.eyeOpenMul - st.eyeOpenMul) * fAlpha;
+    st.eyeSmileAdd += (tg.eyeSmileAdd - st.eyeSmileAdd) * fAlpha;
+    st.eyeStarryAdd += (tg.eyeStarryAdd - st.eyeStarryAdd) * fAlpha;
+    st.browYAdd += (tg.browYAdd - st.browYAdd) * fAlpha;
+    st.browAngleLAdd += (tg.browAngleLAdd - st.browAngleLAdd) * fAlpha;
+    st.browAngleRAdd += (tg.browAngleRAdd - st.browAngleRAdd) * fAlpha;
+    st.browFormAdd += (tg.browFormAdd - st.browFormAdd) * fAlpha;
+    st.cheekAdd += (tg.cheekAdd - st.cheekAdd) * fAlpha;
+    st.headYawAdd += (tg.headYawAdd - st.headYawAdd) * hAlpha;
+    st.headPitchAdd += (tg.headPitchAdd - st.headPitchAdd) * hAlpha;
+    st.headRollAdd += (tg.headRollAdd - st.headRollAdd) * hAlpha;
+    st.bodyRollAdd += (tg.bodyRollAdd - st.bodyRollAdd) * hAlpha;
+
+    if (!this.speaking && this.exprWeight <= 0.004) {
+      return false;
+    }
+
+    Object.assign(out, st);
+    return true;
   }
 
   /**
    * 每帧调用。正在朗读（或收尾的 180ms 内）时返回 true，并把平滑后的口型写入 `out`。
    */
   public sampleMouth(out: MouthShape, dtSec: number): boolean {
+    const dt = Math.max(0.001, Math.min(dtSec, 0.08));
     const now = performance.now();
     if (!this.speaking) {
       // 排队等出声时不能清时间轴：网络音色启动慢，清掉后口型就再也不动了
@@ -284,7 +487,7 @@ export class SpeechEngine {
         return false;
       }
     }
-    if (!this.timeline) return false;
+    if (!this.timeline && !(this.speaking && this.analyser)) return false;
 
     let tOpen = 0;
     let tForm = VISEME_SHAPES.REST.form;
@@ -293,7 +496,7 @@ export class SpeechEngine {
 
     if (this.speaking) {
       // 浏览器引擎直接看合成器是否在出声：分块之间、或音频已停但 onend 还没来时立刻闭嘴
-      if (this.isAudioAudible()) {
+      if (this.timeline && this.isAudioAudible()) {
         let elapsed = now - this.startedAt - this.shiftMs;
         const total = this.timeline.totalMs;
         // 估算时间轴跑完了但音频还在播：循环驱动，保证「有声就有口型」，不会提前闭嘴
@@ -308,18 +511,27 @@ export class SpeechEngine {
         }
       }
       if (this.analyser) {
-        const amp = this.readAmplitude();
-        tOpen = clamp(tOpen * (0.45 + 0.75 * amp), 0, 1);
+        const amp = this.readAmplitude(dt);
+        if (tOpen <= 0.02 && amp >= 0.08) {
+          tOpen = clamp(amp * 0.74, 0.08, 0.78);
+          tForm = 0.3;
+        } else if (amp < 0.06) {
+          tOpen *= (amp / 0.06) * 0.35;
+        } else {
+          tOpen = clamp(tOpen * (0.38 + 0.68 * amp), 0, 0.92);
+        }
       }
     }
 
-    const k = this.speaking ? 26 : 16;
-    const alpha = 1 - Math.exp(-k * Math.max(0.001, dtSec));
+    const kOpen = this.speaking ? (tOpen > this.shape.open ? 11.5 : 7.5) : 8.0;
+    const kShape = this.speaking ? 8.5 : 8.0;
+    const alphaOpen = 1 - Math.exp(-kOpen * dt);
+    const alphaShape = 1 - Math.exp(-kShape * dt);
     const s = this.shape;
-    s.open += (tOpen - s.open) * alpha;
-    s.form += (tForm - s.form) * alpha;
-    s.funnel += (tFunnel - s.funnel) * alpha;
-    s.pucker += (tPucker - s.pucker) * alpha;
+    s.open += (tOpen - s.open) * alphaOpen;
+    s.form += (tForm - s.form) * alphaShape;
+    s.funnel += (tFunnel - s.funnel) * alphaShape;
+    s.pucker += (tPucker - s.pucker) * alphaShape;
 
     out.open = s.open;
     out.form = s.form;
@@ -342,10 +554,25 @@ export class SpeechEngine {
     return {
       status: this.status,
       error: this.error,
+      activeEmotion: this.status === 'speaking' ? this.currentEmotion : null,
+      queueLength: this.queue.length,
       settings: { ...this.settings },
       voices: this.voices,
       browserAvailable: this.browserAvailable,
     };
+  }
+
+  private getOrCreateAudioContext(): AudioContext {
+    if (this.sharedCtx && this.sharedCtx.state !== 'closed') {
+      return this.sharedCtx;
+    }
+    const Ctor =
+      window.AudioContext ??
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctor) throw new SpeechError('unsupported', 'AudioContext unavailable');
+    const ctx = new Ctor();
+    this.sharedCtx = ctx;
+    return ctx;
   }
 
   private emit(): void {
@@ -489,6 +716,9 @@ export class SpeechEngine {
       throw new SpeechError('unsupported', 'speechSynthesis unavailable');
     }
 
+    this.emotionTimeline = buildEmotionTimeline(text, detectSpeechEmotionFromText(text));
+    this.currentEmotion = resolveEmotionAtProgress(this.emotionTimeline, 0);
+
     const chunks: SpeechChunk[] = [];
     for (const piece of splitChunks(text)) {
       const timeline = await buildVisemeTimeline(piece, this.settings.rate);
@@ -567,18 +797,24 @@ export class SpeechEngine {
   }
 
   private async speakCloud(text: string, token: number): Promise<void> {
+    this.awaitingStart = true;
     const { cloudBaseUrl, cloudApiKey, cloudModel, cloudVoice, rate } = this.settings;
     const base = cloudBaseUrl.trim().replace(/\/+$/, '');
     const key = cloudApiKey.trim();
     if (!base) throw new SpeechError('config', 'missing endpoint');
-    if (!key) throw new SpeechError('config', 'missing API key');
+    const isLocal = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(\/|$)/i.test(base);
+    if (!key && !isLocal) throw new SpeechError('config', 'missing API key');
+
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (key) headers.Authorization = `Bearer ${key}`;
+
+    const abort = new AbortController();
+    this.cloudAbort = abort;
 
     const res = await fetch(`${base}/audio/speech`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${key}`,
-      },
+      headers,
+      signal: abort.signal,
       body: JSON.stringify({
         model: cloudModel.trim() || 'tts-1',
         voice: cloudVoice.trim() || 'alloy',
@@ -587,63 +823,83 @@ export class SpeechEngine {
         speed: clamp(rate, 0.25, 4),
       }),
     });
+    if (token !== this.token) return;
 
     if (!res.ok) {
       const detail = await res.text().catch(() => '');
       throw new SpeechError('network', `HTTP ${res.status}${detail ? `: ${detail.slice(0, 200)}` : ''}`);
     }
 
+    const serverEmotion = normalizeSpeechEmotion(res.headers.get('X-NAE-Emotion'));
+    const fallbackEmotion = serverEmotion ?? detectSpeechEmotionFromText(text, cloudVoice);
+
     const buffer = await res.arrayBuffer();
     if (token !== this.token) return;
-
-    const Ctor =
-      window.AudioContext ??
-      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Ctor) throw new SpeechError('unsupported', 'AudioContext unavailable');
-
-    const ctx = new Ctor();
-    const decoded = await ctx.decodeAudioData(buffer);
-    if (token !== this.token) {
-      void ctx.close().catch(() => undefined);
-      return;
+    if (this.cloudAbort === abort) {
+      this.cloudAbort = null;
     }
 
+    const ctx = this.getOrCreateAudioContext();
+    const decoded = await ctx.decodeAudioData(buffer);
+    if (token !== this.token) return;
+
     const baseTimeline = await buildVisemeTimeline(text, rate);
+    if (token !== this.token) return;
+
     const actualMs = decoded.duration * 1000;
-    this.timeline =
+    const scaledTimeline =
       baseTimeline.totalMs > 0
         ? scaleTimeline(baseTimeline, actualMs / baseTimeline.totalMs)
         : baseTimeline;
-    this.shiftMs = 0;
 
     const source = ctx.createBufferSource();
     source.buffer = decoded;
     const analyser = ctx.createAnalyser();
-    analyser.fftSize = 256;
+    analyser.fftSize = 512;
     source.connect(analyser);
     analyser.connect(ctx.destination);
+    const pcm = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount));
+    const emotionTimeline = buildEmotionTimeline(text, fallbackEmotion);
 
-    this.ctx = ctx;
+    if (ctx.state !== 'running') {
+      await ctx.resume().catch(() => undefined);
+    }
+    if (token !== this.token) {
+      try {
+        source.disconnect();
+      } catch {
+        // ignore disconnect error on canceled playback
+      }
+      try {
+        analyser.disconnect();
+      } catch {
+        // ignore disconnect error on canceled playback
+      }
+      return;
+    }
+
+    this.timeline = scaledTimeline;
+    this.shiftMs = 0;
     this.source = source;
     this.analyser = analyser;
-    this.pcm = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount));
+    this.pcm = pcm;
     this.amplitude = 0;
+    this.emotionTimeline = emotionTimeline;
+    this.currentEmotion = resolveEmotionAtProgress(emotionTimeline, 0);
 
     source.onended = () => {
       if (token !== this.token) return;
       this.finish();
     };
 
-    await ctx.resume().catch(() => undefined);
-    if (token !== this.token) return;
-
     source.start();
     this.startedAt = performance.now();
     this.speaking = true;
+    this.awaitingStart = false;
     this.setStatus('speaking', null);
   }
 
-  private readAmplitude(): number {
+  private readAmplitude(dtSec: number): number {
     if (!this.analyser || !this.pcm) return 0;
     this.analyser.getByteTimeDomainData(this.pcm);
     let sum = 0;
@@ -652,23 +908,45 @@ export class SpeechEngine {
       sum += n * n;
     }
     const rms = Math.sqrt(sum / this.pcm.length);
-    const raw = clamp((rms - 0.018) * 6.5, 0, 1);
-    this.amplitude += (raw - this.amplitude) * 0.38;
+    const raw = clamp((rms - 0.015) * 5.2, 0, 1);
+    const kAmp = raw > this.amplitude ? 13 : 6.5;
+    const a = 1 - Math.exp(-kAmp * Math.max(0.001, dtSec));
+    this.amplitude += (raw - this.amplitude) * a;
     return this.amplitude;
   }
 
   private finish(): void {
     this.token += 1;
     this.teardownPlayback();
-    this.endAt = performance.now();
     this.chunks = [];
     this.chunkIndex = 0;
+    const cb = this.activeOnEnd;
+    this.activeOnEnd = null;
+    this.activeText = '';
+    cb?.('done');
+
+    const next = this.queue.shift();
+    if (next) {
+      void this.startUtterance(next);
+      return;
+    }
+
+    this.endAt = performance.now();
     this.setStatus('idle', null);
   }
 
   private teardownPlayback(): void {
     this.clearStartTimer();
     this.stopWatchdog();
+
+    if (this.cloudAbort) {
+      try {
+        this.cloudAbort.abort();
+      } catch {
+        // ignore abort error
+      }
+      this.cloudAbort = null;
+    }
 
     if (this.browserAvailable) {
       try {
@@ -685,15 +963,22 @@ export class SpeechEngine {
       } catch {
         // 尚未 start 时 stop() 会抛错，忽略
       }
+      try {
+        this.source.disconnect();
+      } catch {
+        // ignore
+      }
       this.source = null;
     }
-    this.analyser = null;
-    this.pcm = null;
-
-    if (this.ctx) {
-      void this.ctx.close().catch(() => undefined);
-      this.ctx = null;
+    if (this.analyser) {
+      try {
+        this.analyser.disconnect();
+      } catch {
+        // ignore
+      }
+      this.analyser = null;
     }
+    this.pcm = null;
 
     this.speaking = false;
     this.awaitingStart = false;

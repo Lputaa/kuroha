@@ -20,6 +20,10 @@ export interface CharacterRenderConfig {
     alpha: number;
     offsetY: number;
   };
+  browOverBangsAlpha?: number;
+  lashOverBangsAlpha?: number;
+  mouthDeformScale?: number;
+  eyeDeformScale?: number;
 }
 
 export interface CharacterAvatarConfig {
@@ -27,7 +31,7 @@ export interface CharacterAvatarConfig {
   badgeStyle: 'icon' | 'portrait';
 }
 
-export type PropAttachAnchor = 'head' | 'head_float' | 'hand_R' | 'hand_L' | 'shoulder_R' | 'shoulder_L';
+export type PropAttachAnchor = 'head' | 'head_float' | 'hand_R' | 'hand_L' | 'shoulder_R' | 'shoulder_L' | 'legs';
 
 export interface CharacterPropSpec {
   readonly id: string;

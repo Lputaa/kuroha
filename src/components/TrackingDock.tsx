@@ -23,6 +23,7 @@ import {
   VOWEL_PRESETS,
   type FaceTrackingConfig,
   type IPhoneBridgeStatus,
+  type PosePreset,
   type TrackingSource,
   type TrackingTelemetry,
   type VowelPreset,
@@ -38,6 +39,9 @@ interface TrackingDockProps {
   onSelectExpression: (id: string) => void;
   activeVowelId: VowelPreset['id'] | null;
   onSelectVowel: (vowel: VowelPreset) => void;
+  availablePoses: readonly PosePreset[];
+  activePoseId: string;
+  onSelectPose: (poseId: string) => void;
   characterProps: readonly CharacterPropSpec[];
   partStates: Record<string, { visible: boolean; opacity: number }>;
   onToggleProp: (propId: string) => void;
@@ -70,6 +74,9 @@ export const TrackingDock: React.FC<TrackingDockProps> = React.memo(({
   onSelectExpression,
   activeVowelId,
   onSelectVowel,
+  availablePoses,
+  activePoseId,
+  onSelectPose,
   characterProps,
   partStates,
   onToggleProp,
@@ -106,7 +113,7 @@ export const TrackingDock: React.FC<TrackingDockProps> = React.memo(({
   return (
     <aside className="fixed top-[76px] bottom-[76px] left-3 z-20 w-[264px] max-w-[calc(100vw-1.5rem)] flex flex-col gap-2.5 pointer-events-none">
       {expressionsOpen ? (
-      <section className="pointer-events-auto rounded-[20px] hig-material p-3 flex flex-col gap-2.5">
+      <section className="pointer-events-auto rounded-[20px] hig-material p-3 flex flex-col gap-2.5 overflow-y-auto studio-scroll min-h-0 max-h-[58vh]">
         <div className="flex items-center gap-1.5">
           <Smile className="w-3.5 h-3.5 text-[var(--md-sys-color-primary)]" />
           <h2 className="text-[12.5px] font-semibold tracking-[-0.01em] flex-1">{t.expressions}</h2>
@@ -184,6 +191,50 @@ export const TrackingDock: React.FC<TrackingDockProps> = React.memo(({
             })}
           </div>
         </div>
+
+        {/* Pose Presets (independent of Expressions) */}
+        {availablePoses.length > 0 && (
+          <div
+            className="pt-2 border-t flex flex-col gap-1.5"
+            style={{ borderColor: 'var(--hig-separator)' }}
+          >
+            <span className="text-[11px] font-medium text-[var(--md-sys-color-on-surface-variant)]">
+              {extras.posesTitle}
+            </span>
+            <div className="grid grid-cols-2 gap-1.5">
+              {availablePoses.map((pose) => {
+                const active = activePoseId === pose.id;
+                const label = extras.poseNames[pose.id] ?? pose.name;
+                return (
+                  <button
+                    key={pose.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => onSelectPose(pose.id)}
+                    title={label}
+                    className="md3-interactive h-7.5 px-2 rounded-[10px] text-[11px] font-medium cursor-pointer flex items-center gap-1.5 truncate"
+                    style={{
+                      background: active
+                        ? 'var(--md-sys-color-primary-container)'
+                        : 'var(--md-sys-color-surface-container)',
+                      color: active
+                        ? 'var(--md-sys-color-on-primary-container)'
+                        : 'var(--md-sys-color-on-surface)',
+                      border: active
+                        ? '1px solid var(--md-sys-color-primary)'
+                        : '1px solid var(--md-sys-color-outline-variant)',
+                    }}
+                  >
+                    <span className="text-[12px] leading-none shrink-0" aria-hidden="true">
+                      {pose.icon}
+                    </span>
+                    <span className="truncate">{label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Declarative Character Props (progressive disclosure — hidden when pack declares none) */}
         {characterProps.length > 0 && (() => {

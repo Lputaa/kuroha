@@ -1,3 +1,33 @@
+# Kuroha — Live2D VTuber Studio
+
+Standalone Live2D VTuber Studio featuring the **Kuroha** painterly character rig and streaming integrations, based on [`Misakago/langcore-live2d-studio`](https://github.com/Misakago/langcore-live2d-studio).
+
+### Kuroha Additions
+
+- **Painterly Gouache Kuroha Pack** (`public/characters/kuroha/`, `src/characters/kuroha/pack.json`): custom layered RGBA character rig with starry-pupil eyes, folded-arms pose, and toggleable accessories.
+- **8-Layer Split-Lip Mouth** (`src/engine/splitLipMouth.ts`): painterly gouache mouth layers with compact baseline vowel `O` shaping and synchronized tongue/teeth deformation.
+- **Tuned Face Tracking & Expression Gating** (`src/engine/faceTracker.ts`, `src/engine/facePose.ts`, `src/engine/posePresets.ts`): MediaPipe ARKit 52 tracking adjustments and jitter reduction for natural neutral expressions.
+- **Queued Speech & Lip-Sync** (`src/engine/speech.ts`, `src/engine/speechEmotion.ts`): queued Japanese/Indonesian TTS playback with lip-sync and emotion-driven gestures.
+- **Streaming & Stage Controls** (`server/obsSyncPlugin.ts`, `src/bridge/tiktokLiveClient.ts`, `src/engine/stageViewport.ts`): OBS transparent stage sync, TikTok Live SSE client, and free `35%–450%` canvas pan & zoom-to-cursor.
+
+### Quick Start
+
+```bash
+npm install
+npm run dev
+npm run test:pet
+npm run check:packs
+npm run build
+```
+
+### License & Attribution
+
+- Source code is licensed under **AGPL-3.0** ([`LICENSE`](./LICENSE)).
+- Upstream character assets remain under **CC BY-NC-ND 4.0** ([`docs/ASSETS_LICENSE.md`](./docs/ASSETS_LICENSE.md)).
+- Original engine and architecture by [`Misakago/langcore-live2d-studio`](https://github.com/Misakago/langcore-live2d-studio).
+
+---
+
 <div align="center">
 
 <p>

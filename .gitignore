@@ -4,6 +4,8 @@ dist/
 .wrangler/
 .env
 .env.local
+__pycache__/
+*.pyc
 
 # OS & editor files
 .DS_Store

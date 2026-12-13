@@ -112,8 +112,8 @@ function createBridgeController() {
   const sseClients = new Set();
 
   let controlState = {
-    characterId: 'langcore',
-    expressionId: 'default',
+    characterId: undefined,
+    expressionId: undefined,
     partVisibility: {},
     calibrateSeq: 0,
     trackingConfig: null,

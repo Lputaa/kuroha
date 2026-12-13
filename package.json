@@ -35,5 +35,10 @@
     "typescript": "~5.8.3",
     "vite": "^6.3.5",
     "ws": "^8.18.1"
+  },
+  "allowScripts": {
+    "electron@35.7.5": true,
+    "esbuild@0.25.12": true,
+    "koffi@2.16.4": true
   }
 }

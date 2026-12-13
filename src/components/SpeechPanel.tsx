@@ -1,6 +1,10 @@
-import React, { useState, useSyncExternalStore } from 'react';
-import { Loader2, Square } from 'lucide-react';
-import { getSpeechEngine, type SpeechEngineId } from '../engine/speech';
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { ChevronDown, ChevronUp, Loader2, Pause, Play, Radio, RefreshCw, Square, Trash2 } from 'lucide-react';
+import {
+  getTikTokLiveBridgeStore,
+  isLocalTikTokHost,
+} from '../bridge/tiktokLiveClient';
+import { getSpeechEngine, type SpeechEmotion, type SpeechEngineId } from '../engine/speech';
 import { useI18n, type Locale } from '../i18n/translations';
 import { StudioSlider } from './StudioSlider';
 
@@ -33,6 +37,7 @@ interface SpeechDict {
   idle: string;
   unsupported: string;
   configMissing: string;
+  emotions: Record<SpeechEmotion, string>;
 }
 
 const DICT: Record<Locale, SpeechDict> = {
@@ -65,6 +70,13 @@ const DICT: Record<Locale, SpeechDict> = {
     idle: '待命',
     unsupported: '当前浏览器不支持语音合成',
     configMissing: '请先填写云端接口地址与 API Key',
+    emotions: {
+      santai: '平静',
+      ceria: '开心',
+      tanya: '疑问',
+      sedih: '难过',
+      kaget: '惊讶',
+    },
   },
   'zh-TW': {
     tab: '說話',
@@ -95,6 +107,13 @@ const DICT: Record<Locale, SpeechDict> = {
     idle: '待命',
     unsupported: '目前瀏覽器不支援語音合成',
     configMissing: '請先填寫雲端介面位址與 API Key',
+    emotions: {
+      santai: '平靜',
+      ceria: '開心',
+      tanya: '疑問',
+      sedih: '難過',
+      kaget: '驚訝',
+    },
   },
   en: {
     tab: 'Speak',
@@ -125,6 +144,13 @@ const DICT: Record<Locale, SpeechDict> = {
     idle: 'Idle',
     unsupported: 'Speech synthesis is not supported in this browser',
     configMissing: 'Fill in the cloud endpoint and API key first',
+    emotions: {
+      santai: 'Calm',
+      ceria: 'Happy',
+      tanya: 'Question',
+      sedih: 'Sad',
+      kaget: 'Surprised',
+    },
   },
   ja: {
     tab: '話す',
@@ -155,6 +181,13 @@ const DICT: Record<Locale, SpeechDict> = {
     idle: '待機中',
     unsupported: 'このブラウザは音声合成に対応していません',
     configMissing: '先にエンドポイントと API キーを入力してください',
+    emotions: {
+      santai: '穏やか',
+      ceria: '嬉しい',
+      tanya: '質問',
+      sedih: '悲しい',
+      kaget: '驚き',
+    },
   },
   ko: {
     tab: '말하기',
@@ -185,6 +218,13 @@ const DICT: Record<Locale, SpeechDict> = {
     idle: '대기 중',
     unsupported: '이 브라우저는 음성 합성을 지원하지 않습니다',
     configMissing: '먼저 클라우드 엔드포인트와 API 키를 입력하세요',
+    emotions: {
+      santai: '차분',
+      ceria: '밝음',
+      tanya: '질문',
+      sedih: '슬픔',
+      kaget: '놀람',
+    },
   },
 };
 
@@ -195,6 +235,7 @@ const ENGINE_ITEMS: Array<{ id: SpeechEngineId; labelKey: 'engineBrowser' | 'eng
 
 interface CloudVoicePreset {
   name: string;
+  label?: string;
   /** 仅中文界面展示的音色描述 */
   labelZh?: string;
 }
@@ -208,11 +249,51 @@ interface CloudProvider {
   /** 音色 id 是否需要加模型名前缀（硅基流动要求 `模型名:音色名`） */
   prefixWithModel?: boolean;
   englishOnly?: boolean;
+  noApiKey?: boolean;
+  sampleText?: string;
   voices: CloudVoicePreset[];
 }
 
 /** 常见 OpenAI 兼容 TTS 服务商及其内置音色（2026-12 核对官方文档） */
 const CLOUD_PROVIDERS: CloudProvider[] = [
+  {
+    id: 'nae-local',
+    label: 'NAE Local (ID)',
+    baseUrl: 'http://127.0.0.1:8765/v1',
+    models: ['supertonic-3'],
+    defaultModel: 'supertonic-3',
+    noApiKey: true,
+    voices: [
+      { name: 'nae-auto' },
+      { name: 'nae-santai' },
+      { name: 'nae-ceria' },
+      { name: 'nae-tanya' },
+      { name: 'nae-sedih' },
+      { name: 'nae-kaget' },
+    ],
+  },
+  {
+    id: 'nae-local-jp',
+    label: 'NAE Local (JP)',
+    baseUrl: 'http://127.0.0.1:8765/v1',
+    models: ['supertonic-3-ja'],
+    defaultModel: 'supertonic-3-ja',
+    noApiKey: true,
+    sampleText: 'こんにちは、クロハです！今日もよろしくお願いします。',
+    voices: [
+      { name: 'ja-nae-auto', label: 'NAE Clone · Auto' },
+      { name: 'ja-nae-santai', label: 'NAE Clone · Calm' },
+      { name: 'ja-nae-ceria', label: 'NAE Clone · Happy' },
+      { name: 'ja-nae-tanya', label: 'NAE Clone · Question' },
+      { name: 'ja-nae-sedih', label: 'NAE Clone · Sad' },
+      { name: 'ja-nae-kaget', label: 'NAE Clone · Surprised' },
+      { name: 'ja-F1', label: 'Supertonic F1 (Female 1)' },
+      { name: 'ja-F2', label: 'Supertonic F2 (Female 2)' },
+      { name: 'ja-F3', label: 'Supertonic F3 (Female 3)' },
+      { name: 'ja-F4', label: 'Supertonic F4 (Female 4)' },
+      { name: 'ja-F5', label: 'Supertonic F5 (Female 5)' },
+    ],
+  },
   {
     id: 'openai',
     label: 'OpenAI',
@@ -272,10 +353,13 @@ const CLOUD_PROVIDERS: CloudProvider[] = [
 
 const normalizeBaseUrl = (url: string): string => url.trim().replace(/\/+$/, '').toLowerCase();
 
-function matchCloudProvider(baseUrl: string): CloudProvider | null {
+function matchCloudProvider(baseUrl: string, model = ''): CloudProvider | null {
   const normalized = normalizeBaseUrl(baseUrl);
   if (!normalized) return null;
-  return CLOUD_PROVIDERS.find((p) => normalizeBaseUrl(p.baseUrl) === normalized) ?? null;
+  const matches = CLOUD_PROVIDERS.filter((p) => normalizeBaseUrl(p.baseUrl) === normalized);
+  if (matches.length <= 1) return matches[0] ?? null;
+  const trimmedModel = model.trim();
+  return matches.find((p) => p.models.includes(trimmedModel)) ?? matches[0];
 }
 
 function cloudVoiceId(provider: CloudProvider, model: string, name: string): string {
@@ -305,7 +389,7 @@ export const SpeechSettingsBlock: React.FC<{ onPickSample?: (text: string) => vo
   const isCloud = settings.engine === 'cloud';
   const [forceCustomVoice, setForceCustomVoice] = useState(false);
 
-  const provider = matchCloudProvider(settings.cloudBaseUrl);
+  const provider = matchCloudProvider(settings.cloudBaseUrl, settings.cloudModel);
   const presetVoiceIds = provider
     ? provider.voices.map((v) => cloudVoiceId(provider, settings.cloudModel, v.name))
     : [];
@@ -408,15 +492,17 @@ export const SpeechSettingsBlock: React.FC<{ onPickSample?: (text: string) => vo
             className="h-8 px-2 rounded-[10px] text-[12px] outline-none select-text"
             style={inputStyle}
           />
-          <input
-            type="password"
-            value={settings.cloudApiKey}
-            onChange={(e) => engine.updateSettings({ cloudApiKey: e.target.value })}
-            placeholder={d.apiKey}
-            autoComplete="off"
-            className="h-8 px-2 rounded-[10px] text-[12px] outline-none select-text"
-            style={inputStyle}
-          />
+          {!provider?.noApiKey && (
+            <input
+              type="password"
+              value={settings.cloudApiKey}
+              onChange={(e) => engine.updateSettings({ cloudApiKey: e.target.value })}
+              placeholder={d.apiKey}
+              autoComplete="off"
+              className="h-8 px-2 rounded-[10px] text-[12px] outline-none select-text"
+              style={inputStyle}
+            />
+          )}
           <input
             type="text"
             list="speech-cloud-models"
@@ -452,7 +538,7 @@ export const SpeechSettingsBlock: React.FC<{ onPickSample?: (text: string) => vo
               {provider.voices.map((v) => {
                 const id = cloudVoiceId(provider, settings.cloudModel, v.name);
                 const label =
-                  v.labelZh && locale.startsWith('zh') ? `${v.name} · ${v.labelZh}` : v.name;
+                  v.label ?? (v.labelZh && locale.startsWith('zh') ? `${v.name} · ${v.labelZh}` : v.name);
                 return (
                   <option key={id} value={id}>
                     {label}
@@ -508,16 +594,19 @@ export const SpeechSettingsBlock: React.FC<{ onPickSample?: (text: string) => vo
         />
       )}
 
-      {onPickSample && (
-        <button
-          type="button"
-          onClick={() => onPickSample(d.sample)}
-          className="md3-interactive self-start px-2.5 h-7 rounded-full text-[11px] font-medium cursor-pointer"
-          style={inputStyle}
-        >
-          {d.sample}
-        </button>
-      )}
+      {onPickSample && (() => {
+        const sampleText = isCloud && provider?.sampleText ? provider.sampleText : d.sample;
+        return (
+          <button
+            type="button"
+            onClick={() => onPickSample(sampleText)}
+            className="md3-interactive self-start px-2.5 h-7 rounded-full text-[11px] font-medium cursor-pointer"
+            style={inputStyle}
+          >
+            {sampleText}
+          </button>
+        );
+      })()}
     </div>
   );
 };
@@ -528,23 +617,32 @@ export const SpeechPanel: React.FC = () => {
   const state = useSyncExternalStore(engine.subscribe, engine.getSnapshot);
   const [text, setText] = useState('');
 
-  const { settings, status, error, browserAvailable } = state;
+  const { settings, status, error, activeEmotion, queueLength, browserAvailable } = state;
   const busy = status === 'preparing' || status === 'speaking';
   const isCloud = settings.engine === 'cloud';
 
   const handleSpeak = (): void => {
-    if (!text.trim() || busy) return;
-    void engine.speak(text);
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    if (busy) {
+      engine.enqueue(trimmed);
+      return;
+    }
+    void engine.speak(trimmed);
   };
 
+  const queueSuffix = queueLength > 0 ? ` (+${queueLength})` : '';
   const statusText = ((): string => {
     if (error) {
       if (error.code === 'unsupported') return d.unsupported;
       if (error.code === 'config') return d.configMissing;
       return error.message;
     }
-    if (status === 'speaking') return d.speaking;
-    if (status === 'preparing') return d.preparing;
+    if (status === 'speaking') {
+      const base = activeEmotion ? `${d.speaking} · ${d.emotions[activeEmotion]}` : d.speaking;
+      return `${base}${queueSuffix}`;
+    }
+    if (status === 'preparing') return `${d.preparing}${queueSuffix}`;
     if (!isCloud && !browserAvailable) return d.unsupported;
     return d.idle;
   })();
@@ -592,27 +690,386 @@ export const SpeechPanel: React.FC = () => {
               {statusText}
             </p>
           )}
-          <button
-            type="button"
-            onClick={() => (busy ? engine.stop() : handleSpeak())}
-            disabled={!busy && !text.trim()}
-            className="md3-interactive ml-auto h-8 px-3 rounded-full text-[12px] font-medium flex items-center gap-1 cursor-pointer shrink-0 disabled:opacity-40 disabled:cursor-default"
-            style={{
-              background: 'var(--md-sys-color-primary)',
-              color: 'var(--md-sys-color-on-primary)',
-            }}
-          >
-            {status === 'preparing' ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : busy ? (
-              <Square className="w-3 h-3 fill-current" />
-            ) : null}
-            <span>{busy ? d.stop : d.speak}</span>
-          </button>
+          <div className="ml-auto flex items-center gap-1.5 shrink-0">
+            {busy && (
+              <button
+                type="button"
+                onClick={handleSpeak}
+                disabled={!text.trim()}
+                className="md3-interactive h-8 px-2.5 rounded-full text-[11.5px] font-medium cursor-pointer disabled:opacity-40 disabled:cursor-default"
+                style={inputStyle}
+                title="Add to speech queue"
+              >
+                + Queue
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => (busy ? engine.stop() : handleSpeak())}
+              disabled={!busy && !text.trim()}
+              className="md3-interactive h-8 px-3 rounded-full text-[12px] font-medium flex items-center gap-1 cursor-pointer shrink-0 disabled:opacity-40 disabled:cursor-default"
+              style={{
+                background: 'var(--md-sys-color-primary)',
+                color: 'var(--md-sys-color-on-primary)',
+              }}
+            >
+              {status === 'preparing' ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : busy ? (
+                <Square className="w-3 h-3 fill-current" />
+              ) : null}
+              <span>{busy ? d.stop : d.speak}</span>
+            </button>
+          </div>
         </div>
       </div>
 
       <SpeechSettingsBlock onPickSample={setText} />
+      {isLocalTikTokHost() && <TikTokLiveCard />}
+    </div>
+  );
+};
+
+const TIKTOK_USERNAME_KEY = 'live2d-studio-tiktok-username';
+
+const SIM_CHATS: Array<{ author: string; id: string; ja: string }> = [
+  { author: 'Rina', id: 'Halo! Lagi ngapain nih sekarang?', ja: 'こんにちは！今はどう過ごしてるの？' },
+  { author: 'Dito', id: 'Suaranya enak banget didenger!', ja: '声がすごく落ち着くね！' },
+  { author: 'Nadia', id: 'Boleh sapa aku dong!', ja: '名前を呼んでもらえるかな？' },
+  { author: 'Kevin', id: 'Semangat live nya hari ini!', ja: '今日の配信も頑張って！' },
+];
+
+const TikTokLiveCard: React.FC = () => {
+  const store = getTikTokLiveBridgeStore();
+  const snap = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  const { bridgeOnline, busy, actionError, status } = snap;
+  const simCounterRef = useRef(0);
+  const [expanded, setExpanded] = useState(true);
+  const [username, setUsername] = useState<string>(() => {
+    try {
+      return window.localStorage.getItem(TIKTOK_USERNAME_KEY) ?? '';
+    } catch {
+      return '';
+    }
+  });
+  const [signKey, setSignKey] = useState('');
+
+  useEffect(() => {
+    if (status.username && !username) {
+      setUsername(status.username);
+    }
+  }, [status.username, username]);
+
+  const handleUsernameChange = (val: string): void => {
+    setUsername(val);
+    try {
+      window.localStorage.setItem(TIKTOK_USERNAME_KEY, val);
+    } catch {
+      // ignore storage restrictions
+    }
+  };
+
+  const badgeText = !bridgeOnline
+    ? 'Offline'
+    : status.connected
+      ? `Live · ${status.viewerCount}`
+      : status.connecting
+        ? 'Connecting…'
+        : 'Online';
+
+  const badgeColor = !bridgeOnline
+    ? 'var(--md-sys-color-on-surface-variant)'
+    : status.connected
+      ? '#2E9F23'
+      : 'var(--md-sys-color-primary)';
+
+  return (
+    <div
+      className="rounded-[14px] p-2.5 flex flex-col gap-2"
+      style={{
+        background: 'var(--md-sys-color-surface-container-low)',
+        border: '1px solid var(--md-sys-color-outline-variant)',
+      }}
+    >
+      <button
+        type="button"
+        onClick={() => setExpanded((v) => !v)}
+        className="w-full flex items-center justify-between gap-2 text-left cursor-pointer"
+      >
+        <div className="flex items-center gap-1.5 min-w-0">
+          <Radio className="w-3.5 h-3.5 shrink-0" style={{ color: badgeColor }} />
+          <span className="text-[12px] font-semibold truncate">TikTok Live</span>
+          <span
+            className="px-1.5 py-0.5 rounded-full text-[10px] font-medium font-mono-num shrink-0"
+            style={{
+              background: 'var(--md-sys-color-surface-container-high)',
+              color: badgeColor,
+            }}
+          >
+            {badgeText}
+          </span>
+          {bridgeOnline && status.queueSize > 0 && (
+            <span
+              className="text-[10px] font-mono-num text-[var(--md-sys-color-on-surface-variant)] shrink-0"
+              title={`Gifts: ${status.queueBreakdown.gifts}, Social: ${status.queueBreakdown.social}, Chat: ${status.queueBreakdown.chat}`}
+            >
+              Q:{status.queueSize} (G{status.queueBreakdown.gifts} C{status.queueBreakdown.chat})
+            </span>
+          )}
+        </div>
+        {expanded ? (
+          <ChevronUp className="w-3.5 h-3.5 shrink-0 text-[var(--md-sys-color-on-surface-variant)]" />
+        ) : (
+          <ChevronDown className="w-3.5 h-3.5 shrink-0 text-[var(--md-sys-color-on-surface-variant)]" />
+        )}
+      </button>
+
+      {expanded && !bridgeOnline && (
+        <div className="flex items-center justify-between gap-2 text-[10.5px] text-[var(--md-sys-color-on-surface-variant)]">
+          <span>Offline — run NAE start_tiktok_live.bat (port 8766)</span>
+          <button
+            type="button"
+            onClick={() => void store.refreshProbe()}
+            className="md3-interactive px-2 h-7 rounded-full text-[10.5px] font-medium flex items-center gap-1 cursor-pointer shrink-0"
+            style={inputStyle}
+          >
+            <RefreshCw className="w-3 h-3" />
+            <span>Check</span>
+          </button>
+        </div>
+      )}
+
+      {expanded && bridgeOnline && (
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-1.5">
+            <input
+              type="text"
+              value={username}
+              onChange={(e) => handleUsernameChange(e.target.value)}
+              placeholder="@username_tiktok"
+              aria-label="TikTok Username"
+              className="h-8 px-2.5 rounded-[10px] text-[12px] outline-none select-text"
+              style={inputStyle}
+            />
+            <input
+              type="password"
+              value={signKey}
+              onChange={(e) => setSignKey(e.target.value)}
+              placeholder={
+                status.hasSignApiKey
+                  ? 'EulerStream Key (configured — leave blank to keep)'
+                  : 'EulerStream API Key (optional)'
+              }
+              aria-label="EulerStream API Key"
+              className="h-8 px-2.5 rounded-[10px] text-[11.5px] font-mono-num outline-none select-text"
+              style={inputStyle}
+            />
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={busy || (!status.connected && !status.connecting && !username.trim())}
+              onClick={() => {
+                if (status.connected || status.connecting) {
+                  void store.disconnect();
+                } else {
+                  void store.connect(username, signKey);
+                }
+              }}
+              className="md3-interactive flex-1 h-8 px-2.5 rounded-full text-[11.5px] font-medium cursor-pointer disabled:opacity-40"
+              style={{
+                background:
+                  status.connected || status.connecting
+                    ? 'var(--md-sys-color-secondary-container)'
+                    : 'var(--md-sys-color-primary)',
+                color:
+                  status.connected || status.connecting
+                    ? 'var(--md-sys-color-on-secondary-container)'
+                    : 'var(--md-sys-color-on-primary)',
+              }}
+            >
+              {status.connected || status.connecting ? 'Disconnect' : 'Connect'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void store.updateConfig({ paused: !status.paused })}
+              className="md3-interactive h-8 px-2.5 rounded-full text-[11px] font-medium flex items-center gap-1 cursor-pointer"
+              style={inputStyle}
+              title={status.paused ? 'Resume' : 'Pause'}
+            >
+              {status.paused ? <Play className="w-3 h-3" /> : <Pause className="w-3 h-3" />}
+              <span>{status.paused ? 'Resume' : 'Pause'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void store.skip()}
+              className="md3-interactive h-8 px-2.5 rounded-full text-[11px] font-medium flex items-center gap-1 cursor-pointer"
+              style={{
+                background: 'var(--md-sys-color-error-container)',
+                color: 'var(--md-sys-color-on-error-container)',
+              }}
+              title="Stop & Skip Current Speech"
+            >
+              <Square className="w-2.5 h-2.5 fill-current" />
+              <span>Skip</span>
+            </button>
+          </div>
+
+          <div className="flex items-center justify-between gap-1.5">
+            <div className="flex items-center gap-1 p-0.5 rounded-full" style={inputStyle}>
+              {(['ai', 'echo'] as const).map((mode) => {
+                const active = status.replyMode === mode;
+                return (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => void store.updateConfig({ replyMode: mode })}
+                    className="md3-interactive px-2.5 h-6 rounded-full text-[10.5px] font-medium cursor-pointer"
+                    style={{
+                      background: active ? 'var(--md-sys-color-primary)' : 'transparent',
+                      color: active
+                        ? 'var(--md-sys-color-on-primary)'
+                        : 'var(--md-sys-color-on-surface-variant)',
+                    }}
+                  >
+                    {mode === 'ai' ? 'AI Reply' : 'Read Chat'}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center gap-1 p-0.5 rounded-full" style={inputStyle}>
+              {(['id', 'ja'] as const).map((lang) => {
+                const active = status.lang === lang;
+                return (
+                  <button
+                    key={lang}
+                    type="button"
+                    onClick={() => void store.updateConfig({ lang })}
+                    className="md3-interactive px-2 h-6 rounded-full text-[10.5px] font-medium uppercase cursor-pointer"
+                    style={{
+                      background: active ? 'var(--md-sys-color-primary)' : 'transparent',
+                      color: active
+                        ? 'var(--md-sys-color-on-primary)'
+                        : 'var(--md-sys-color-on-surface-variant)',
+                    }}
+                  >
+                    {lang}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                const pick = SIM_CHATS[simCounterRef.current % SIM_CHATS.length];
+                simCounterRef.current += 1;
+                void store.simulate({
+                  kind: 'chat',
+                  author: pick.author,
+                  text: status.lang === 'ja' ? pick.ja : pick.id,
+                });
+              }}
+              className="md3-interactive flex-1 h-7 rounded-full text-[10.5px] font-medium cursor-pointer"
+              style={inputStyle}
+            >
+              Test Chat
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                void store.simulate({
+                  kind: 'gift',
+                  author: 'Budi',
+                  giftName: 'Rose',
+                  giftCount: 5,
+                  diamondCount: 5,
+                })
+              }
+              className="md3-interactive flex-1 h-7 rounded-full text-[10.5px] font-medium cursor-pointer"
+              style={inputStyle}
+            >
+              Test Gift
+            </button>
+            <button
+              type="button"
+              disabled={status.queueSize === 0}
+              onClick={() => void store.clearQueue()}
+              className="md3-interactive h-7 px-2.5 rounded-full text-[10.5px] font-medium flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-default shrink-0"
+              style={inputStyle}
+              title="Clear pending TikTok queue"
+            >
+              <Trash2 className="w-3 h-3" />
+              <span>Clear Q</span>
+            </button>
+          </div>
+
+          {(actionError || status.lastError) && (
+            <p
+              className="text-[10.5px] leading-snug px-1"
+              style={{ color: 'var(--md-sys-color-error)' }}
+            >
+              {actionError || status.lastError}
+            </p>
+          )}
+
+          {status.activeJob && (
+            <div
+              className="rounded-[10px] px-2 py-1.5 text-[11px] leading-snug"
+              style={{
+                background: 'var(--md-sys-color-primary-container)',
+                color: 'var(--md-sys-color-on-primary-container)',
+              }}
+            >
+              <div className="flex items-center justify-between gap-1.5 mb-0.5">
+                <span className="font-semibold truncate">{status.activeJob.author}:</span>
+                {(status.activeJob.batchCount ?? 1) > 1 && (
+                  <span
+                    className="px-1.5 py-0.2 rounded-full text-[9.5px] font-mono-num shrink-0"
+                    style={{
+                      background: 'var(--md-sys-color-primary)',
+                      color: 'var(--md-sys-color-on-primary)',
+                    }}
+                  >
+                    Batch ×{status.activeJob.batchCount}
+                  </span>
+                )}
+              </div>
+              <span>{status.activeJob.cleanText}</span>
+            </div>
+          )}
+
+          {status.recentEvents.length > 0 && (
+            <div className="flex flex-col gap-1 max-h-28 overflow-y-auto pr-0.5">
+              {status.recentEvents
+                .slice(-6)
+                .reverse()
+                .map((ev) => (
+                  <div
+                    key={ev.id}
+                    className="text-[10.5px] leading-snug px-2 py-1 rounded-[8px] truncate"
+                    style={{
+                      background: 'var(--md-sys-color-surface-container)',
+                      color: 'var(--md-sys-color-on-surface)',
+                    }}
+                    title={`${ev.nickname}: ${ev.text}`}
+                  >
+                    <span className="font-semibold">
+                      {ev.kind === 'gift' ? `[Gift] ${ev.nickname}` : ev.nickname}:
+                    </span>{' '}
+                    <span>{ev.text}</span>
+                  </div>
+                ))}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };

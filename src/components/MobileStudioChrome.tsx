@@ -41,6 +41,7 @@ import {
   type ParamId,
   type ParamValues,
   type PhysicsConfig,
+  type PosePreset,
   type RenderOptions,
   type RigCapabilities,
   type RigManifest,
@@ -114,6 +115,9 @@ interface MobileStudioChromeProps {
   onSelectExpression: (id: string) => void;
   activeVowelId: VowelPreset['id'] | null;
   onSelectVowel: (vowel: VowelPreset) => void;
+  availablePoses: readonly PosePreset[];
+  activePoseId: string;
+  onSelectPose: (poseId: string) => void;
   // Face tracking
   trackingConfig: FaceTrackingConfig;
   onChangeTrackingConfig: (patch: Partial<FaceTrackingConfig>) => void;
@@ -201,6 +205,9 @@ export const MobileStudioChrome: React.FC<MobileStudioChromeProps> = React.memo(
   onSelectExpression,
   activeVowelId,
   onSelectVowel,
+  availablePoses,
+  activePoseId,
+  onSelectPose,
   trackingConfig,
   onChangeTrackingConfig,
   telemetry,
@@ -768,6 +775,45 @@ export const MobileStudioChrome: React.FC<MobileStudioChromeProps> = React.memo(
                     })}
                   </div>
                 </div>
+
+                {availablePoses.length > 0 && (
+                  <div className="flex flex-col gap-1.5">
+                    <span className="text-[11px] font-medium text-[var(--md-sys-color-on-surface-variant)]">
+                      {extras.posesTitle}
+                    </span>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {availablePoses.map((pose) => {
+                        const active = activePoseId === pose.id;
+                        const label = extras.poseNames[pose.id] ?? pose.name;
+                        return (
+                          <button
+                            key={pose.id}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => onSelectPose(pose.id)}
+                            className="md3-interactive h-9 px-2.5 rounded-[11px] text-[11.5px] font-medium cursor-pointer flex items-center gap-1.5 truncate"
+                            style={{
+                              background: active
+                                ? 'var(--md-sys-color-primary-container)'
+                                : 'var(--md-sys-color-surface-container)',
+                              color: active
+                                ? 'var(--md-sys-color-on-primary-container)'
+                                : 'var(--md-sys-color-on-surface)',
+                              border: active
+                                ? '1px solid var(--md-sys-color-primary)'
+                                : '1px solid var(--md-sys-color-outline-variant)',
+                            }}
+                          >
+                            <span className="text-[13px] leading-none shrink-0" aria-hidden="true">
+                              {pose.icon}
+                            </span>
+                            <span className="truncate">{label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
                 {characterProps.length > 0 && (() => {
                   const activeCount = characterProps.filter((p) => partStates[p.id]?.visible).length;

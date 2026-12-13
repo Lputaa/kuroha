@@ -14,6 +14,7 @@ export interface EyeGazeRawInput {
   eyeSensitivity: number;
   mirror: boolean;
   petMode: boolean;
+  studioCompensation?: boolean;
   calibrationGazeX?: number;
   calibrationGazeY?: number;
   calibrationBlink?: number;
@@ -55,6 +56,20 @@ function applySoftDeadzone(value: number, deadzone: number, innerSlope = 0.14): 
   return sign * clamp(innerEnd + excess * (1 - innerEnd), 0, 1);
 }
 
+export function computeRawGaze(input: {
+  lookOutL: number;
+  lookInL: number;
+  lookOutR: number;
+  lookInR: number;
+  lookUp: number;
+  lookDown: number;
+}): { rawGazeX: number; rawGazeY: number } {
+  return {
+    rawGazeX: ((input.lookOutR - input.lookInR) + (input.lookInL - input.lookOutL)) * 0.95,
+    rawGazeY: (input.lookUp - input.lookDown) * 1.35,
+  };
+}
+
 /**
  * Compute Live2D eye-open and pupil gaze parameters from raw ARKit blendshapes.
  * In `petMode`, applies per-eye downward-gaze blink deadzone compensation,
@@ -65,10 +80,9 @@ export function computeEyeAndGazeParams(input: EyeGazeRawInput): EyeGazeOutput {
   const mirrorSign = input.mirror ? -1 : 1;
   const eyeSens = input.eyeSensitivity;
 
-  const rawGazeX = ((input.lookOutR - input.lookInR) + (input.lookInL - input.lookOutL)) * 0.95;
-  const rawGazeY = (input.lookUp - input.lookDown) * 1.35;
+  const { rawGazeX, rawGazeY } = computeRawGaze(input);
 
-  if (!input.petMode) {
+  if (!input.petMode && !input.studioCompensation) {
     const rawEyeOpenL = clamp(1 - input.blinkL * 1.38 * eyeSens + input.wideL * 0.42, 0, 1.25);
     const rawEyeOpenR = clamp(1 - input.blinkR * 1.38 * eyeSens + input.wideR * 0.42, 0, 1.25);
     return {
@@ -81,15 +95,21 @@ export function computeEyeAndGazeParams(input: EyeGazeRawInput): EyeGazeOutput {
     };
   }
 
-  // Pet mode: per-eye lookDown & calibration floor so asymmetric camera angle doesn't skew L vs R
+  const isStudioMode = !input.petMode;
+
+  // Pet / Studio mode: per-eye lookDown & calibration floor so asymmetric camera angle doesn't skew L vs R
   const lookDownL = input.lookDownL ?? input.lookDown;
   const lookDownR = input.lookDownR ?? input.lookDown;
   const calBlinkL = clamp(input.calibrationBlinkL ?? input.calibrationBlink ?? 0, 0, 0.28);
   const calBlinkR = clamp(input.calibrationBlinkR ?? input.calibrationBlink ?? 0, 0, 0.28);
 
-  const blinkFloorL = clamp(0.16 + lookDownL * 0.20 + calBlinkL * 0.35, 0.16, 0.36);
-  const blinkFloorR = clamp(0.16 + lookDownR * 0.20 + calBlinkR * 0.35, 0.16, 0.36);
-  const blinkCeil = 0.58;
+  const blinkFloorL = isStudioMode
+    ? clamp(0.13 + lookDownL * 0.16 + calBlinkL * 0.42, 0.13, 0.34)
+    : clamp(0.16 + lookDownL * 0.20 + calBlinkL * 0.35, 0.16, 0.36);
+  const blinkFloorR = isStudioMode
+    ? clamp(0.13 + lookDownR * 0.16 + calBlinkR * 0.42, 0.13, 0.34)
+    : clamp(0.16 + lookDownR * 0.20 + calBlinkR * 0.35, 0.16, 0.36);
+  const blinkCeil = isStudioMode ? 0.56 : 0.58;
 
   let adjBlinkL = remapDeadzone(input.blinkL, blinkFloorL, blinkCeil);
   let adjBlinkR = remapDeadzone(input.blinkR, blinkFloorR, blinkCeil);
@@ -107,24 +127,38 @@ export function computeEyeAndGazeParams(input: EyeGazeRawInput): EyeGazeOutput {
     adjBlinkR = lerp(adjBlinkR, targetBlink, syncStrength);
   }
 
-  const rawEyeOpenL = clamp(1 - adjBlinkL * 1.15 * eyeSens + input.wideL * 0.34, 0, 1.2);
-  const rawEyeOpenR = clamp(1 - adjBlinkR * 1.15 * eyeSens + input.wideR * 0.34, 0, 1.2);
+  const blinkMult = isStudioMode ? 1.14 : 1.15;
+  const wideMult = isStudioMode ? 0.36 : 0.34;
+  const maxOpen = isStudioMode ? 1.22 : 1.2;
+  const adjWideL = isStudioMode ? Math.max(0, input.wideL - 0.1) : input.wideL;
+  const adjWideR = isStudioMode ? Math.max(0, input.wideR - 0.1) : input.wideR;
+  const rawEyeOpenL = clamp(1 - adjBlinkL * blinkMult * eyeSens + adjWideL * wideMult, 0, maxOpen);
+  const rawEyeOpenR = clamp(1 - adjBlinkR * blinkMult * eyeSens + adjWideR * wideMult, 0, maxOpen);
 
   // Gaze centering: lift default top-webcam downward pitch unless user explicitly calibrated posture
+  const defaultGazeYLift = isStudioMode ? 0.16 : 0.36;
   const centeredGazeX =
     input.calibrationGazeX !== undefined ? rawGazeX - input.calibrationGazeX : rawGazeX;
   const centeredGazeY =
-    input.calibrationGazeY !== undefined ? rawGazeY - input.calibrationGazeY : rawGazeY + 0.36;
+    input.calibrationGazeY !== undefined
+      ? rawGazeY - input.calibrationGazeY
+      : rawGazeY + defaultGazeYLift;
+
+  const gazeDeadzone = isStudioMode ? 0.12 : 0.24;
+  const gazeInnerSlope = isStudioMode ? 0.30 : 0.14;
+  const gazeXScale = isStudioMode ? 0.92 : 0.85;
+  const gazeYScale = isStudioMode ? 0.92 : 0.82;
 
   const gazeX = clamp(
-    applySoftDeadzone(clamp(centeredGazeX * 0.85 * eyeSens, -1, 1), 0.24) * mirrorSign,
+    applySoftDeadzone(clamp(centeredGazeX * gazeXScale * eyeSens, -1, 1), gazeDeadzone, gazeInnerSlope) *
+      mirrorSign,
     -1,
-    1
+    1,
   );
   const gazeY = clamp(
-    applySoftDeadzone(clamp(centeredGazeY * 0.82 * eyeSens, -1, 1), 0.24),
+    applySoftDeadzone(clamp(centeredGazeY * gazeYScale * eyeSens, -1, 1), gazeDeadzone, gazeInnerSlope),
     -1,
-    1
+    1,
   );
 
   return {

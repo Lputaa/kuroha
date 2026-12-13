@@ -1,0 +1,140 @@
+{
+  "schema": 1,
+  "id": "kuroha",
+  "order": -1,
+  "accent": "#52525B",
+  "assetBase": "./characters/kuroha",
+  "rig": "rig.json",
+  "avatar": {
+    "candidates": ["avatar.png", "parts/face_base.png"],
+    "badgeStyle": "portrait"
+  },
+  "render": {
+    "bangsShadow": {
+      "alpha": 0.16,
+      "offsetY": 8
+    },
+    "browOverBangsAlpha": 0,
+    "lashOverBangsAlpha": 0,
+    "mouthDeformScale": 0.52,
+    "eyeDeformScale": 0.34
+  },
+  "props": [
+    {
+      "id": "prop_round_glasses",
+      "icon": "👓",
+      "attach": "head",
+      "label": {
+        "zh-CN": "细框圆眼镜",
+        "zh-TW": "細框圓眼鏡",
+        "en": "Thin Round Glasses",
+        "ja": "細縁丸メガネ",
+        "ko": "얇은 동그란 안경"
+      },
+      "keywords": "眼镜 圆眼镜 细框 glasses round oval eyewear kacamata accessory"
+    },
+    {
+      "id": "prop_hairclips",
+      "icon": "📎",
+      "attach": "head",
+      "label": {
+        "zh-CN": "银色发夹",
+        "zh-TW": "銀色髮夾",
+        "en": "Silver Hairclips",
+        "ja": "シルバーヘアピン",
+        "ko": "실버 헤어핀"
+      },
+      "keywords": "发夹 发卡 一字夹 hairclip pin bobby clip jepit rambut accessory"
+    },
+    {
+      "id": "prop_cheek_bandage",
+      "icon": "🩹",
+      "attach": "head",
+      "label": {
+        "zh-CN": "创可贴",
+        "zh-TW": "OK繃",
+        "en": "Cheek Bandage",
+        "ja": "絆創膏",
+        "ko": "반창고"
+      },
+      "keywords": "创可贴 纱布 bandage band-aid cheek plester accessory"
+    },
+    {
+      "id": "prop_headphones",
+      "icon": "🎧",
+      "attach": "head",
+      "label": {
+        "zh-CN": "黑色头戴耳机",
+        "zh-TW": "黑色頭戴耳機",
+        "en": "Studio Headphones",
+        "ja": "ヘッドホン",
+        "ko": "스튜디오 헤드폰"
+      },
+      "keywords": "耳机 头戴式 headphones headset over-ear studio accessory"
+    },
+    {
+      "id": "prop_mood_zzz",
+      "icon": "💤",
+      "attach": "head_float",
+      "label": {
+        "zh-CN": "困倦 Zzz",
+        "zh-TW": "想睡 Zzz",
+        "en": "Sleepy Zzz",
+        "ja": "ねむい Zzz",
+        "ko": "졸림 Zzz"
+      },
+      "keywords": "睡觉 困 zzz sleepy mood float icon ngantuk accessory"
+    },
+    {
+      "id": "prop_dark_tights",
+      "icon": "🧦",
+      "attach": "legs",
+      "label": {
+        "zh-CN": "黑丝透肤袜",
+        "zh-TW": "黑絲透膚襪",
+        "en": "Sheer Dark Tights",
+        "ja": "透け黒タイツ",
+        "ko": "시스루 블랙 스타킹"
+      },
+      "keywords": "黑丝 丝袜 透肤 tights stockings dark legwear stoking hitam outfit"
+    }
+  ],
+  "license": "All Rights Reserved",
+  "i18n": {
+    "zh-CN": {
+      "name": "黑羽",
+      "studioTitle": "黑羽 Studio",
+      "tagline": "厚涂暗黑系制服 · 54 件精模",
+      "featureHint": "半睁冷淡灰眸、厚涂笔触与自然物理垂坠",
+      "keywords": "黑羽 kuroha 换黑羽 厚涂 制服 短发 换角色 switch character"
+    },
+    "zh-TW": {
+      "name": "黑羽",
+      "studioTitle": "黑羽 Studio",
+      "tagline": "厚塗暗黑系制服 · 54 件精模",
+      "featureHint": "半睜冷淡灰眸、厚塗筆觸與自然物理垂墜",
+      "keywords": "黑羽 kuroha 換黑羽 厚塗 制服 短髮 換角色 switch character"
+    },
+    "en": {
+      "name": "Kuroha",
+      "studioTitle": "Kuroha Studio",
+      "tagline": "Painterly Uniform · 54 Parts",
+      "featureHint": "Half-lidded slate gaze, painterly brushwork & Physics3 motion",
+      "keywords": "kuroha painterly uniform bob hair dark eyes switch character"
+    },
+    "ja": {
+      "name": "クロハ",
+      "studioTitle": "クロハ Studio",
+      "tagline": "厚塗り制服 · 54パーツ",
+      "featureHint": "ジト目スレート瞳と厚塗り筆致の物理モーション",
+      "keywords": "クロハ kuroha 厚塗り 制服 ボブ キャラ切替"
+    },
+    "ko": {
+      "name": "쿠로하",
+      "studioTitle": "쿠로하 Studio",
+      "tagline": "페인터리 교복 · 54파츠",
+      "featureHint": "반쯤 감긴 슬레이트 눈빛과 자연스러운 물리 모션",
+      "keywords": "쿠로하 kuroha 교복 단발 페인터리 캐릭터 전환"
+    }
+  }
+}

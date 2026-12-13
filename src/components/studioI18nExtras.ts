@@ -42,6 +42,14 @@ export interface StudioExtrasDict {
   toastPropDisabled: string;
   toastPropsAllOn: string;
   toastPropsAllOff: string;
+  posesTitle: string;
+  poseNames: Record<string, string>;
+  toastPoseApplied: string;
+  popoutStage: string;
+  popoutStageActive: string;
+  popoutStageTooltip: string;
+  toastPopoutOpened: string;
+  toastPopoutBlocked: string;
 }
 
 const EXTRAS: Record<Locale, StudioExtrasDict> = {
@@ -103,6 +111,21 @@ const EXTRAS: Record<Locale, StudioExtrasDict> = {
     toastPropDisabled: '已收起道具',
     toastPropsAllOn: '全部梗道具已拉满！',
     toastPropsAllOff: '已收起全部道具',
+    posesTitle: '姿态 / Pose',
+    poseNames: {
+      default: '默认站姿',
+      arms_folded: '抱臂',
+      shy_hold: '害羞抱臂',
+      curious_tilt: '歪头好奇',
+      aloof_side: '冷淡侧身',
+      relaxed_lean: '轻倚放松',
+    },
+    toastPoseApplied: '已切换姿态',
+    popoutStage: '绿幕独立窗口',
+    popoutStageActive: '绿幕同步中',
+    popoutStageTooltip: '弹出纯净绿幕舞台窗口（TikTok LIVE Studio / OBS 窗口捕获用，无界面）',
+    toastPopoutOpened: '已打开绿幕舞台窗口 · 可在 TikTok LIVE Studio 捕获并启用色度键',
+    toastPopoutBlocked: '浏览器拦截了弹窗，请允许本站弹出窗口后重试',
   },
   'zh-TW': {
     advancedTuning: '進階微調',
@@ -162,6 +185,21 @@ const EXTRAS: Record<Locale, StudioExtrasDict> = {
     toastPropDisabled: '已收起道具',
     toastPropsAllOn: '全部梗道具已拉滿！',
     toastPropsAllOff: '已收起全部道具',
+    posesTitle: '姿態 / Pose',
+    poseNames: {
+      default: '預設站姿',
+      arms_folded: '抱臂',
+      shy_hold: '害羞抱臂',
+      curious_tilt: '歪頭好奇',
+      aloof_side: '冷淡側身',
+      relaxed_lean: '輕倚放鬆',
+    },
+    toastPoseApplied: '已切換姿態',
+    popoutStage: '綠幕獨立視窗',
+    popoutStageActive: '綠幕同步中',
+    popoutStageTooltip: '彈出純淨綠幕舞台視窗（TikTok LIVE Studio / OBS 視窗擷取用，無介面）',
+    toastPopoutOpened: '已開啟綠幕舞台視窗 · 可在 TikTok LIVE Studio 擷取並開啟去背',
+    toastPopoutBlocked: '瀏覽器攔截了彈出視窗，請允許本站彈窗後重試',
   },
   en: {
     advancedTuning: 'Advanced Tuning',
@@ -221,6 +259,21 @@ const EXTRAS: Record<Locale, StudioExtrasDict> = {
     toastPropDisabled: 'Removed prop',
     toastPropsAllOn: 'All props equipped!',
     toastPropsAllOff: 'Cleared all props',
+    posesTitle: 'Poses',
+    poseNames: {
+      default: 'Default',
+      arms_folded: 'Arm Hold',
+      shy_hold: 'Shy Hold',
+      curious_tilt: 'Curious Tilt',
+      aloof_side: 'Aloof Side',
+      relaxed_lean: 'Relaxed Lean',
+    },
+    toastPoseApplied: 'Pose',
+    popoutStage: 'Pop-out Stage',
+    popoutStageActive: 'Stage Sync',
+    popoutStageTooltip: 'Open clean Green Screen stage window (UI-free for TikTok LIVE Studio / OBS Window Capture)',
+    toastPopoutOpened: 'Opened Green Screen stage window · Select it in TikTok LIVE Studio Window Capture + Chroma Key',
+    toastPopoutBlocked: 'Popup was blocked by browser — allow popups for this site and try again',
   },
   ja: {
     advancedTuning: '詳細調整',
@@ -280,6 +333,21 @@ const EXTRAS: Record<Locale, StudioExtrasDict> = {
     toastPropDisabled: '小物を外しました',
     toastPropsAllOn: '小物を全装備しました！',
     toastPropsAllOff: '小物をすべて外しました',
+    posesTitle: 'ポーズ',
+    poseNames: {
+      default: '基本立ち',
+      arms_folded: '腕抱え',
+      shy_hold: '恥じらい抱え',
+      curious_tilt: '首かしげ',
+      aloof_side: 'クール横向き',
+      relaxed_lean: 'リラックス',
+    },
+    toastPoseApplied: 'ポーズ切替',
+    popoutStage: 'グリーン背景別窓',
+    popoutStageActive: '別窓同期中',
+    popoutStageTooltip: 'UIなしのクロマキー専用ウィンドウを開く（TikTok LIVE Studio / OBS キャプチャ用）',
+    toastPopoutOpened: 'クロマキー用ウィンドウを開きました（ウィンドウキャプチャ＋クロマキーで利用可能）',
+    toastPopoutBlocked: 'ポップアップがブロックされました。このサイトのポップアップを許可してください',
   },
   ko: {
     advancedTuning: '고급 미세 조정',
@@ -339,6 +407,21 @@ const EXTRAS: Record<Locale, StudioExtrasDict> = {
     toastPropDisabled: '소품 해제',
     toastPropsAllOn: '모든 소품을 장착했습니다!',
     toastPropsAllOff: '모든 소품을 해제했습니다',
+    posesTitle: '포즈',
+    poseNames: {
+      default: '기본 자세',
+      arms_folded: '팔 감싸기',
+      shy_hold: '수줍은 팔 감싸기',
+      curious_tilt: '갸우뚱',
+      aloof_side: '시크 측면',
+      relaxed_lean: '가벼운 기대기',
+    },
+    toastPoseApplied: '포즈 전환',
+    popoutStage: '크로마키 새 창',
+    popoutStageActive: '새 창 동기화 중',
+    popoutStageTooltip: 'UI 없는 순수 크로마키 무대 창 열기 (TikTok LIVE Studio / OBS 창 캡처용)',
+    toastPopoutOpened: '크로마키 무대 창을 열었습니다 · 창 캡처 + 크로마키 필터를 적용하세요',
+    toastPopoutBlocked: '브라우저가 팝업을 차단했습니다. 팝업을 허용한 뒤 다시 시도해 주세요',
   },
 };
 

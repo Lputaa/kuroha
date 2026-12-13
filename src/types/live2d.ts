@@ -103,6 +103,15 @@ export interface ExpressionPreset {
   params: Partial<ParamValues>;
 }
 
+export interface PosePreset {
+  id: string;
+  name: string;
+  nameZh: string;
+  icon: string;
+  armSwapPartId?: string;
+  params: Partial<ParamValues>;
+}
+
 export interface VowelPreset {
   id: 'A' | 'I' | 'U' | 'E' | 'O' | 'REST';
   label: string;
@@ -142,6 +151,7 @@ export interface IPhoneBridgeStatus {
 export interface SharedStudioControl {
   characterId?: CharacterId;
   expressionId?: string;
+  poseId?: string;
   partVisibility?: Record<string, boolean>;
   calibrateSeq?: number;
   trackingConfig?: Partial<FaceTrackingConfig>;
@@ -481,6 +491,119 @@ export const EXPRESSION_PRESETS: ExpressionPreset[] = [
       ParamCheekPuff: 0,
       ParamCheek: 0.32,
       ParamCatEarGlow: 1.2,
+    },
+  },
+];
+
+export const POSE_PRESETS: PosePreset[] = [
+  {
+    id: 'default',
+    name: 'Default',
+    nameZh: '站姿',
+    icon: '🧍',
+    params: {
+      ParamAngleX: 0,
+      ParamAngleY: 0,
+      ParamAngleZ: 0,
+      ParamBodyAngleX: 0,
+      ParamBodyAngleY: 0,
+      ParamBodyAngleZ: 0,
+      ParamArmL: 0,
+      ParamArmR: 0,
+      ParamEyeBallX: 0,
+      ParamEyeBallY: 0,
+    },
+  },
+  {
+    id: 'arms_folded',
+    name: 'Arm Hold',
+    nameZh: '抱臂',
+    icon: '🤲',
+    armSwapPartId: 'pose_arms_folded',
+    params: {
+      ParamAngleX: 0,
+      ParamAngleY: -3,
+      ParamAngleZ: 2,
+      ParamBodyAngleX: -1.5,
+      ParamBodyAngleY: -1,
+      ParamBodyAngleZ: 1.5,
+      ParamArmL: 0,
+      ParamArmR: 0,
+      ParamEyeBallX: 0,
+      ParamEyeBallY: 0,
+    },
+  },
+  {
+    id: 'shy_hold',
+    name: 'Shy Hold',
+    nameZh: '害羞抱臂',
+    icon: '🌸',
+    armSwapPartId: 'pose_arms_folded',
+    params: {
+      ParamAngleX: -8,
+      ParamAngleY: -9,
+      ParamAngleZ: 8,
+      ParamBodyAngleX: -4,
+      ParamBodyAngleY: -3,
+      ParamBodyAngleZ: 4,
+      ParamArmL: 0,
+      ParamArmR: 0,
+      ParamEyeBallX: 0.28,
+      ParamEyeBallY: -0.3,
+    },
+  },
+  {
+    id: 'curious_tilt',
+    name: 'Curious Tilt',
+    nameZh: '歪头好奇',
+    icon: '✨',
+    params: {
+      ParamAngleX: -10,
+      ParamAngleY: 4,
+      ParamAngleZ: 13,
+      ParamBodyAngleX: -5,
+      ParamBodyAngleY: 2,
+      ParamBodyAngleZ: 5,
+      ParamArmL: 0.35,
+      ParamArmR: -0.25,
+      ParamEyeBallX: 0.32,
+      ParamEyeBallY: 0.12,
+    },
+  },
+  {
+    id: 'aloof_side',
+    name: 'Aloof Side',
+    nameZh: '冷淡侧身',
+    icon: '🌙',
+    params: {
+      ParamAngleX: 18,
+      ParamAngleY: -3,
+      ParamAngleZ: -5,
+      ParamBodyAngleX: 10,
+      ParamBodyAngleY: -2,
+      ParamBodyAngleZ: -3,
+      ParamArmL: -0.25,
+      ParamArmR: 0.25,
+      ParamEyeBallX: -0.55,
+      ParamEyeBallY: 0.08,
+    },
+  },
+  {
+    id: 'relaxed_lean',
+    name: 'Relaxed Lean',
+    nameZh: '轻倚放松',
+    icon: '🍃',
+    params: {
+      ParamAngleX: 6,
+      ParamAngleY: 5,
+      ParamAngleZ: -7,
+      ParamBodyAngleX: 5,
+      ParamBodyAngleY: 3,
+      ParamBodyAngleZ: -5,
+      ParamArmL: 0.45,
+      ParamArmR: 0.45,
+      ParamEyeBallX: -0.2,
+      ParamEyeBallY: -0.1,
     },
   },
 ];

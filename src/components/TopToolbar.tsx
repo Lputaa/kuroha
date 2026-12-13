@@ -11,10 +11,12 @@ import {
   SlidersHorizontal,
   Sparkles,
   Sun,
+  Tv,
   Video,
 } from 'lucide-react';
 import type { CharacterId, RenderOptions, TrackingMode } from '../types/live2d';
 import { useI18n } from '../i18n/translations';
+import { useStudioExtras } from './studioI18nExtras';
 import { LanguageSwitcher } from './LanguageSwitcher';
 import {
   BrandLinkWithGuide,
@@ -51,6 +53,8 @@ interface TopToolbarProps {
   onToggleTheme: () => void;
   onSnapshot: () => void;
   onCopyShareUrl: () => void;
+  stageConnected?: boolean;
+  onOpenPopoutStage?: () => void;
   faceDetected: boolean;
   petBridgeAvailable?: boolean;
   petOpen?: boolean;
@@ -87,13 +91,16 @@ export const TopToolbar: React.FC<TopToolbarProps> = React.memo(
     onToggleTheme,
     onSnapshot,
     onCopyShareUrl,
+    stageConnected = false,
+    onOpenPopoutStage,
     faceDetected,
     petBridgeAvailable = false,
     petOpen = false,
     petBusy = false,
     onTogglePet,
   }) => {
-    const { t, getBgLabel, getModeLabel } = useI18n();
+    const { locale, t, getBgLabel, getModeLabel } = useI18n();
+    const extras = useStudioExtras(locale);
     const [modeTip, setModeTip] = useState<string | null>(null);
     const backgroundItems = [
       ...BG_CYCLE.map((id) => ({
@@ -265,6 +272,35 @@ export const TopToolbar: React.FC<TopToolbarProps> = React.memo(
             <Camera className="w-3.5 h-3.5" />
             <span className="hidden min-[1440px]:inline">{t.snapshot}</span>
           </button>
+
+          {onOpenPopoutStage && (
+            <button
+              type="button"
+              onClick={onOpenPopoutStage}
+              className="md3-interactive flex items-center gap-1.5 h-8.5 px-2.5 rounded-full text-[12px] font-medium cursor-pointer whitespace-nowrap"
+              style={{
+                background: stageConnected
+                  ? 'var(--md-sys-color-tertiary-container)'
+                  : 'var(--md-sys-color-surface-container)',
+                color: stageConnected
+                  ? 'var(--md-sys-color-on-tertiary-container)'
+                  : 'var(--md-sys-color-on-surface-variant)',
+                border: stageConnected
+                  ? '1px solid var(--md-sys-color-tertiary)'
+                  : '1px solid var(--md-sys-color-outline-variant)',
+              }}
+              title={extras.popoutStageTooltip}
+              aria-label={extras.popoutStage}
+            >
+              <Tv className="w-3.5 h-3.5" />
+              <span className="hidden min-[1440px]:inline">
+                {stageConnected ? extras.popoutStageActive : extras.popoutStage}
+              </span>
+              {stageConnected && (
+                <span className="w-1.5 h-1.5 rounded-full animate-pulse" style={{ background: '#49C936' }} />
+              )}
+            </button>
+          )}
 
           {petBridgeAvailable && onTogglePet && (
             <button

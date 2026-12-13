@@ -21,6 +21,7 @@ import {
   Smile,
   Sparkles,
   Sun,
+  Tv,
   Undo2,
   UserRound,
   Video,
@@ -30,6 +31,7 @@ import {
 import {
   EXPRESSION_PRESETS,
   type CharacterId,
+  type PosePreset,
   type RenderOptions,
   type TrackingMode,
 } from '../types/live2d';
@@ -58,6 +60,11 @@ interface CommandPaletteProps {
   onSelectCharacter: (id: CharacterId) => void;
   activeExpressionId: string;
   onSelectExpression: (id: string) => void;
+  availablePoses: readonly PosePreset[];
+  activePoseId: string;
+  onSelectPose: (poseId: string) => void;
+  stageConnected?: boolean;
+  onOpenPopoutStage?: () => void;
   characterProps: readonly CharacterPropSpec[];
   partStates: Record<string, { visible: boolean; opacity: number }>;
   onToggleProp: (propId: string) => void;
@@ -137,6 +144,11 @@ export const CommandPalette: React.FC<CommandPaletteProps> = React.memo(
     onSelectCharacter,
     activeExpressionId,
     onSelectExpression,
+    availablePoses,
+    activePoseId,
+    onSelectPose,
+    stageConnected = false,
+    onOpenPopoutStage,
     characterProps,
     partStates,
     onToggleProp,
@@ -259,7 +271,22 @@ export const CommandPalette: React.FC<CommandPaletteProps> = React.memo(
         });
       });
 
-      // 3B. Character Props / Meme Gadgets
+      // 3B. Poses
+      for (const pose of availablePoses) {
+        const label = extras.poseNames[pose.id] ?? pose.name;
+        items.push({
+          id: `pose-${pose.id}`,
+          group: 'expressions',
+          title: `${extras.posesTitle}: ${label}`,
+          subtitle: pose.name,
+          keywords: `${label} ${pose.name} ${pose.nameZh} pose peluk lengan folded shy tilt cool lean posture`,
+          active: activePoseId === pose.id,
+          icon: <span className="text-[14px] leading-none">{pose.icon}</span>,
+          run: () => onSelectPose(pose.id),
+        });
+      }
+
+      // 3C. Character Props / Meme Gadgets
       if (characterProps.length > 0) {
         const allOn = characterProps.every((p) => partStates[p.id]?.visible);
         items.push({
@@ -287,6 +314,21 @@ export const CommandPalette: React.FC<CommandPaletteProps> = React.memo(
 
       // 4. Actions (Theme, Wireframe, Background, Snapshot, Reset, Inspector, Undo/Redo, Export)
       items.push(
+        ...(onOpenPopoutStage
+          ? [
+              {
+                id: 'action-popout-stage',
+                group: 'actions' as const,
+                title: `${stageConnected ? extras.popoutStageActive : extras.popoutStage}`,
+                subtitle: extras.popoutStageTooltip,
+                keywords:
+                  'tiktok live studio obs popout stage green screen chroma window capture 绿幕 推流 窗口',
+                active: stageConnected,
+                icon: <Tv className="w-4 h-4" />,
+                run: onOpenPopoutStage,
+              },
+            ]
+          : []),
         {
           id: 'action-snapshot',
           group: 'actions',
@@ -484,7 +526,9 @@ export const CommandPalette: React.FC<CommandPaletteProps> = React.memo(
     }, [
       activeCharacterId,
       activeExpressionId,
+      activePoseId,
       audioActive,
+      availablePoses,
       canRedo,
       canUndo,
       characterProps,
@@ -509,6 +553,8 @@ export const CommandPalette: React.FC<CommandPaletteProps> = React.memo(
       onResetView,
       onSelectCharacter,
       onSelectExpression,
+      onSelectPose,
+      onOpenPopoutStage,
       onSnapshot,
       onStartPrivacyTracking,
       onToggleAllProps,
@@ -520,6 +566,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = React.memo(
       partStates,
       backgroundStyle,
       showMeshWireframe,
+      stageConnected,
       t,
       theme,
       trackingMode,

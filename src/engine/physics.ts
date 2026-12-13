@@ -80,6 +80,13 @@ export class Live2DPhysicsEngine {
   private elapsed = 0;
   private blinkTimer = 2.4;
   private blinkPhase = -1;
+  private blinkDuration = 0.19;
+  private blinkAsymLag = 0;
+  private saccadeTimer = 1.8;
+  private saccadeTargetX = 0;
+  private saccadeTargetY = 0;
+  private saccadeX = 0;
+  private saccadeY = 0;
   private stageScratch = new Float32Array(4);
   private outParams: ParamValues = createDefaultParams();
 
@@ -98,6 +105,13 @@ export class Live2DPhysicsEngine {
     this.prevInitialized = false;
     this.blinkPhase = -1;
     this.blinkTimer = 2.2;
+    this.blinkDuration = 0.19;
+    this.blinkAsymLag = 0;
+    this.saccadeTimer = 1.8;
+    this.saccadeTargetX = 0;
+    this.saccadeTargetY = 0;
+    this.saccadeX = 0;
+    this.saccadeY = 0;
   }
 
   public update(
@@ -124,31 +138,67 @@ export class Live2DPhysicsEngine {
       out.ParamCatEarGlow = Math.max(0, Math.min(1.5, out.ParamCatEarGlow + pulse));
     }
 
-    // 3. Natural Asymmetric Anime Auto-Blink (occasional double-blink!)
+    // 3. Natural Asymmetric Anime Auto-Blink (occasional double-blink + sleepy slow blinks)
     if (config.autoBlink && allowAutoBlink) {
       if (this.blinkPhase < 0) {
         this.blinkTimer -= dt;
         if (this.blinkTimer <= 0) {
           this.blinkPhase = 0;
           const isDoubleBlink = Math.random() < 0.16;
+          const isSleepyBlink = !isDoubleBlink && Math.random() < 0.22;
+          this.blinkDuration = isSleepyBlink ? 0.27 : 0.18 + Math.random() * 0.03;
+          this.blinkAsymLag = (Math.random() - 0.5) * 0.04;
           const jitter = 0.65 + Math.random() * 0.7;
           this.blinkTimer = isDoubleBlink ? 0.28 : Math.max(1.2, config.blinkInterval * jitter);
         }
       } else {
-        const blinkDuration = 0.19;
-        this.blinkPhase += dt / blinkDuration;
+        this.blinkPhase += dt / this.blinkDuration;
         if (this.blinkPhase >= 1) {
           this.blinkPhase = -1;
         } else {
-          const p = this.blinkPhase;
-          const closedAmount =
-            p < 0.36
-              ? Math.sin((p / 0.36) * (Math.PI / 2))
-              : Math.cos(((p - 0.36) / 0.64) * (Math.PI / 2));
-          const mult = Math.max(0, 1 - closedAmount);
-          out.ParamEyeLOpen *= mult;
-          out.ParamEyeROpen *= mult;
+          const evalBlinkMult = (phase: number): number => {
+            const p = Math.max(0, Math.min(1, phase));
+            const closedAmount =
+              p < 0.36
+                ? Math.sin((p / 0.36) * (Math.PI / 2))
+                : Math.cos(((p - 0.36) / 0.64) * (Math.PI / 2));
+            return Math.max(0, 1 - closedAmount);
+          };
+          out.ParamEyeLOpen *= evalBlinkMult(this.blinkPhase);
+          out.ParamEyeROpen *= evalBlinkMult(this.blinkPhase + this.blinkAsymLag);
         }
+      }
+    }
+
+    // 3B. Idle Micro-Life (gaze micro-saccades + breathing idle head drift when camera tracking is off)
+    if (config.enabled && allowAutoBlink) {
+      if (Math.abs(input.ParamEyeBallX) < 0.015 && Math.abs(input.ParamEyeBallY) < 0.015) {
+        this.saccadeTimer -= dt;
+        if (this.saccadeTimer <= 0) {
+          this.saccadeTimer = 2.2 + Math.random() * 2.8;
+          if (Math.random() < 0.55) {
+            this.saccadeTargetX = 0;
+            this.saccadeTargetY = 0;
+          } else {
+            this.saccadeTargetX = (Math.random() * 2 - 1) * 0.28;
+            this.saccadeTargetY = -0.02 + (Math.random() * 2 - 1) * 0.11;
+          }
+        }
+        const sAlpha = 1 - Math.exp(-7.5 * dt);
+        this.saccadeX += (this.saccadeTargetX - this.saccadeX) * sAlpha;
+        this.saccadeY += (this.saccadeTargetY - this.saccadeY) * sAlpha;
+        out.ParamEyeBallX = Math.max(-1, Math.min(1, out.ParamEyeBallX + this.saccadeX));
+        out.ParamEyeBallY = Math.max(-1, Math.min(1, out.ParamEyeBallY + this.saccadeY));
+      }
+
+      if (
+        Math.abs(input.ParamAngleX) < 0.05 &&
+        Math.abs(input.ParamAngleY) < 0.05 &&
+        Math.abs(input.ParamAngleZ) < 0.05
+      ) {
+        out.ParamAngleX += Math.sin(this.elapsed * 0.52) * 0.9;
+        out.ParamAngleY += Math.sin(this.elapsed * 0.91 + 0.6) * 0.65;
+        out.ParamAngleZ += Math.cos(this.elapsed * 0.43) * 0.75;
       }
     }
 

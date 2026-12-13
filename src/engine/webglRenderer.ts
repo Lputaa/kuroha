@@ -9,6 +9,13 @@ import {
 } from '../types/live2d';
 import { resolveCanvasPixelCoords } from '../types/petBridge';
 import { evalBezierPath1D, evalCubicWarpDeltaInto } from './bezierWarp';
+import {
+  computeSplitLipMetrics,
+  sampleSplitLipCurve,
+  type SplitLipMetrics,
+  type SplitLipParams,
+  type SplitLipSample,
+} from './splitLipMouth';
 
 const enum PartRole {
   BODY_INNER = 0,
@@ -60,14 +67,25 @@ const enum PartRole {
   PROP_HEAD = 46,
   PROP_HAND = 47,
   PROP_FLOAT = 48,
-  FALLBACK_HEAD = 49,
-  FALLBACK_BODY = 50,
+  PROP_FACE = 49,
+  POSE_ARMS_FRONT = 50,
+  FALLBACK_HEAD = 51,
+  FALLBACK_BODY = 52,
+  MOUTH_TEETH_LOWER = 53,
+  MOUTH_SKIN_UPPER = 54,
+  MOUTH_SKIN_LOWER = 55,
+  MOUTH_LIP_UPPER = 56,
+  MOUTH_LIP_LOWER = 57,
 }
 
 const PARAM_KEYS: readonly ParamId[] = PARAM_DEFINITIONS.map((d) => d.id);
 
 const DEFAULT_RENDER_CONFIG: CharacterRenderConfig = {
   bangsShadow: { alpha: 0.2, offsetY: 11 },
+  browOverBangsAlpha: 0.68,
+  lashOverBangsAlpha: 0.28,
+  mouthDeformScale: 1.0,
+  eyeDeformScale: 1.0,
 };
 
 interface TailSpineMetrics {
@@ -126,6 +144,17 @@ interface UnifiedRigAnchors {
   hasHeaddressBase: boolean;
   headdressRootX: number;
   headdressRootY: number;
+  hasMouthCavityBounds: boolean;
+  mouthCavityX: number;
+  mouthCavityY: number;
+  mouthCavityW: number;
+  mouthCavityH: number;
+  mouthCavityCx: number;
+  mouthCavityTopY: number;
+  hasSplitLips: boolean;
+  splitLipCx: number;
+  splitLipCy: number;
+  splitLipHalfW: number;
 }
 
 interface LoadedPart {
@@ -358,11 +387,28 @@ function classifyPartRole(meta: Live2DPartMeta): {
 
   // 0. Declarative interactive props (prop_*)
   if (id.startsWith('prop_')) {
+    if (
+      id.includes('glasses') ||
+      id.includes('eyewear') ||
+      id.includes('monocle') ||
+      id.includes('mask') ||
+      id.includes('bandage') ||
+      id.includes('hairclip') ||
+      id.includes('clip') ||
+      id.includes('pin') ||
+      id.includes('headphone') ||
+      id.includes('face')
+    ) {
+      return { role: PartRole.PROP_FACE, sideSign: 0, isExactId: true };
+    }
     if (id.includes('hat') || id.includes('helmet')) {
       return { role: PartRole.PROP_HEAD, sideSign: 0, isExactId: true };
     }
     if (id.includes('rice') || id.includes('basin') || id.includes('hand')) {
       return { role: PartRole.PROP_HAND, sideSign, isExactId: false };
+    }
+    if (id.includes('tights') || id.includes('stocking') || id.includes('leg')) {
+      return { role: PartRole.BODY_INNER, sideSign: 0, isExactId: false };
     }
     return { role: PartRole.PROP_FLOAT, sideSign, isExactId: false };
   }
@@ -402,6 +448,21 @@ function classifyPartRole(meta: Live2DPartMeta): {
 
   // 2. Mouth (mouth_corner_shadow crossfades cleanly with mouth_closed!)
   if (id.startsWith('mouth_')) {
+    if (id.startsWith('mouth_teeth_lower')) {
+      return { role: PartRole.MOUTH_TEETH_LOWER, sideSign: 0, isExactId: id === 'mouth_teeth_lower' };
+    }
+    if (id.startsWith('mouth_skin_upper')) {
+      return { role: PartRole.MOUTH_SKIN_UPPER, sideSign: 0, isExactId: id === 'mouth_skin_upper' };
+    }
+    if (id.startsWith('mouth_skin_lower')) {
+      return { role: PartRole.MOUTH_SKIN_LOWER, sideSign: 0, isExactId: id === 'mouth_skin_lower' };
+    }
+    if (id.startsWith('mouth_lip_upper')) {
+      return { role: PartRole.MOUTH_LIP_UPPER, sideSign: 0, isExactId: id === 'mouth_lip_upper' };
+    }
+    if (id.startsWith('mouth_lip_lower')) {
+      return { role: PartRole.MOUTH_LIP_LOWER, sideSign: 0, isExactId: id === 'mouth_lip_lower' };
+    }
     if (id.startsWith('mouth_closed') || id.startsWith('mouth_corner_shadow')) {
       return { role: PartRole.MOUTH_CLOSED, sideSign: 0, isExactId: id === 'mouth_closed' };
     }
@@ -513,6 +574,9 @@ function classifyPartRole(meta: Live2DPartMeta): {
   if (id.startsWith('ribbon_')) {
     return { role: PartRole.RIBBON, sideSign, isExactId: id === 'ribbon_R' };
   }
+  if (id.startsWith('pose_arms_')) {
+    return { role: PartRole.POSE_ARMS_FRONT, sideSign: 0, isExactId: true };
+  }
   if (
     id.startsWith('arm_L') ||
     id.startsWith('arm_R') ||
@@ -615,6 +679,13 @@ function computeUnifiedAnchors(
   const finL = partMap.get('head_fin_L');
   const finR = partMap.get('head_fin_R');
   const headdressBase = partMap.get('maid_headdress_base') ?? partMap.get('maid_headdress');
+  const mouthCavityPart = partMap.get('mouth_cavity');
+  const hasSplitLips = partMap.has('mouth_lip_upper') && partMap.has('mouth_lip_lower');
+  const splitLipCx = mouthCavityPart
+    ? mouthCavityPart.meta.bounds.x + mouthCavityPart.meta.bounds.w * 0.5
+    : manifest.mouthCenter[0];
+  const splitLipCy = manifest.mouthCenter[1];
+  const splitLipHalfW = mouthCavityPart ? Math.max(6, mouthCavityPart.meta.bounds.w * 0.5) : 11;
 
   return {
     headBase0X,
@@ -662,6 +733,21 @@ function computeUnifiedAnchors(
     hasHeaddressBase: Boolean(headdressBase),
     headdressRootX: headdressBase ? headdressBase.rootX : 0,
     headdressRootY: headdressBase ? headdressBase.rootY : 0,
+    hasMouthCavityBounds: Boolean(mouthCavityPart),
+    mouthCavityX: mouthCavityPart ? mouthCavityPart.meta.bounds.x : 0,
+    mouthCavityY: mouthCavityPart ? mouthCavityPart.meta.bounds.y : 0,
+    mouthCavityW: mouthCavityPart ? Math.max(1, mouthCavityPart.meta.bounds.w) : 1,
+    mouthCavityH: mouthCavityPart ? Math.max(1, mouthCavityPart.meta.bounds.h) : 1,
+    mouthCavityCx: mouthCavityPart
+      ? mouthCavityPart.meta.bounds.x + mouthCavityPart.meta.bounds.w * 0.5
+      : 0,
+    mouthCavityTopY: mouthCavityPart
+      ? mouthCavityPart.meta.bounds.y + mouthCavityPart.meta.bounds.h * 0.24
+      : 0,
+    hasSplitLips,
+    splitLipCx,
+    splitLipCy,
+    splitLipHalfW,
   };
 }
 
@@ -693,6 +779,28 @@ export class Live2DWebGLRenderer {
   private skirtWarpDx = new Float32Array(16);
   private skirtWarpDy = new Float32Array(16);
   private warpOut = new Float32Array(2);
+  private splitLipParams: SplitLipParams = {
+    mouthOpen: 0,
+    mouthForm: 0,
+    mouthFunnel: 0,
+    mouthPucker: 0,
+    mouthX: 0,
+  };
+  private splitLipMetrics: SplitLipMetrics = {
+    scaleX: 1,
+    shiftX: 0,
+    totalAperture: 0,
+    upperShare: 0.2,
+    lowerShare: 0.8,
+    roundMix: 0,
+    cavityOpacity: 0,
+    skinOpacity: 0,
+    upperTeethOpacity: 0,
+    lowerTeethOpacity: 0,
+    tongueOpacity: 0,
+  };
+  private splitLipSample: SplitLipSample = { yMid: 0, yUpper: 0, yLower: 0 };
+  private splitLipCenter: SplitLipSample = { yMid: 0, yUpper: 0, yLower: 0 };
   private tmpX = 0;
   private tmpY = 0;
   private lastParams = new Float32Array(PARAM_KEYS.length);
@@ -1375,14 +1483,32 @@ export class Live2DWebGLRenderer {
       0.86 + this.fMouthForm * 0.28 - this.fMouthFunnel * 0.32 - this.fMouthPucker * 0.38;
     this.fMouthScaleY =
       0.24 + this.fMouthOpen * 0.92 + this.fMouthFunnel * 0.24 - this.fMouthPucker * 0.16;
-    this.fMouthShiftX = this.fMouthX * 7.5;
+    const mouthScale = this.renderConfig.mouthDeformScale ?? 1.0;
+    this.fMouthShiftX = this.fMouthX * 7.5 * mouthScale;
     this.fTailTravelActive = Math.abs(p.ParamTailSway) > 0.002;
+
+    if (anchors.hasSplitLips) {
+      this.splitLipParams.mouthOpen = this.fMouthOpen;
+      this.splitLipParams.mouthForm = this.fMouthForm;
+      this.splitLipParams.mouthFunnel = this.fMouthFunnel;
+      this.splitLipParams.mouthPucker = this.fMouthPucker;
+      this.splitLipParams.mouthX = this.fMouthX;
+      computeSplitLipMetrics(this.splitLipParams, anchors.splitLipHalfW, this.splitLipMetrics);
+      sampleSplitLipCurve(
+        0,
+        anchors.splitLipCy,
+        anchors.splitLipHalfW,
+        this.splitLipParams,
+        this.splitLipMetrics,
+        this.splitLipCenter
+      );
+    }
 
     // 4. Shared 4x4 Bezier Warp Grids (computed once per deformed frame)
     this.faceWarpDx.fill(0);
     this.faceWarpDy.fill(0);
     const puffX = this.fCheekPuff * 12.0;
-    const jawDrop = this.fMouthOpen * 5.8;
+    const jawDrop = this.fMouthOpen * 5.8 * mouthScale;
     const turnCheek = this.fAx * 6.2;
     this.faceWarpDx[8] = -puffX + turnCheek * 0.65;
     this.faceWarpDx[9] = -puffX * 0.3 + turnCheek;
@@ -1485,7 +1611,19 @@ export class Live2DWebGLRenderer {
       opacity *= Math.max(0.28, 1 - eyeClosedF * 0.7);
     }
 
-    if (role === PartRole.MOUTH_CLOSED) {
+    if (anchors.hasSplitLips) {
+      if (role === PartRole.MOUTH_CAVITY) {
+        opacity *= this.splitLipMetrics.cavityOpacity;
+      } else if (role === PartRole.MOUTH_TONGUE) {
+        opacity *= this.splitLipMetrics.tongueOpacity;
+      } else if (role === PartRole.MOUTH_TEETH) {
+        opacity *= this.splitLipMetrics.upperTeethOpacity;
+      } else if (role === PartRole.MOUTH_TEETH_LOWER) {
+        opacity *= this.splitLipMetrics.lowerTeethOpacity;
+      } else if (role === PartRole.MOUTH_SKIN_UPPER || role === PartRole.MOUTH_SKIN_LOWER) {
+        opacity *= this.splitLipMetrics.skinOpacity;
+      }
+    } else if (role === PartRole.MOUTH_CLOSED) {
       opacity *= Math.max(0, Math.min(1, 1 - (mouthOpen - 0.04) * 7.0));
     } else if (role === PartRole.MOUTH_POUT) {
       opacity *= this.fOpenAlpha * this.fPoutBlend;
@@ -1528,6 +1666,23 @@ export class Live2DWebGLRenderer {
     }
     if (role === PartRole.NECK_SHADOW) {
       opacity *= Math.max(0.35, Math.min(1.0, 0.72 - ay * 0.35));
+    }
+    if (part.meta.id === 'face_gloom_shadow') {
+      const avgOpen = (openL + openR) * 0.5;
+      const avgSmile = (smileL + smileR) * 0.5;
+      const avgBrowAngle = (p.ParamBrowLAngle + p.ParamBrowRAngle) * 0.5;
+      const smugCue =
+        Math.max(0, Math.min(1, (Math.abs(mouthX) - 0.35) / 0.4)) *
+        Math.max(0, Math.min(1, (0.88 - avgOpen) / 0.26));
+      const focusCue =
+        Math.max(0, Math.min(1, (-avgBrowAngle - 0.16) / 0.3)) *
+        Math.max(0, Math.min(1, (0.94 - avgOpen) / 0.2));
+      const sadSleepCue =
+        Math.max(0, Math.min(1, (avgBrowAngle - 0.32) / 0.25)) *
+        Math.max(0, Math.min(1, (0.82 - avgOpen) / 0.25)) *
+        Math.max(0, 1 - avgSmile);
+      const gloomFactor = Math.max(smugCue * 0.72, focusCue * 0.55, sadSleepCue * 0.48);
+      opacity *= gloomFactor;
     }
 
     const rootX = part.rootX;
@@ -1627,6 +1782,24 @@ export class Live2DWebGLRenderer {
           const hemFloat = p.ParamSkirtSway * 7.0 * v * Math.sqrt(v);
           x += lapelSpread + hemFloat;
           this.evalBodyPointInPlace(x, y, 1.1, true);
+          x = this.tmpX;
+          y = this.tmpY;
+          break;
+        }
+        case PartRole.POSE_ARMS_FRONT: {
+          // Match jacket_torso shoulder spread at top (v=0..0.35) so upper shoulder seam stays 0.00px locked,
+          // while allowing subtle organic breathing & sway along the folded forearms/hands.
+          const shoulderLock = 1 - Math.min(1, v / 0.42);
+          const chestBreath =
+            (u - 0.5) *
+            (breath * 7.2 + Math.abs(bx) * 3.2) *
+            (0.35 + (1 - shoulderLock) * 0.25);
+          const forearmSway = p.ParamSkirtSway * 4.5 * Math.pow(v, 1.35);
+          const armLift = -(breath - 0.5) * 2.4 * Math.sin(Math.min(1, v) * Math.PI);
+          x += chestBreath + forearmSway;
+          y += armLift;
+          const bodyScale = 1.06 + 0.04 * shoulderLock;
+          this.evalBodyPointInPlace(x, y, bodyScale, true);
           x = this.tmpX;
           y = this.tmpY;
           break;
@@ -1938,6 +2111,7 @@ export class Live2DWebGLRenderer {
           break;
         }
         case PartRole.EYE_SCLERA: {
+          const es = this.renderConfig.eyeDeformScale ?? 1.0;
           const open = isLeftPart ? openL : openR;
           const smile = isLeftPart ? smileL : smileR;
           const eyeCy = b.y + b.h * 0.58;
@@ -1945,7 +2119,7 @@ export class Live2DWebGLRenderer {
           y = eyeCy + (y - eyeCy) * lidScaleY;
           if (smile > 0.01 && v > 0.50) {
             const arch = evalBezierPath1D(u, 0, 1.0, 1.0, 0);
-            y -= smile * 4.2 * arch * ((v - 0.50) / 0.50);
+            y -= smile * 4.2 * es * arch * ((v - 0.50) / 0.50);
           }
           const sideSign = isLeftPart ? 1 : -1;
           x = boxCx + (x - boxCx) * (1 - Math.max(0, -ax * sideSign) * 0.10);
@@ -1955,9 +2129,12 @@ export class Live2DWebGLRenderer {
           break;
         }
         case PartRole.EYE_IRIS: {
+          const es = this.renderConfig.eyeDeformScale ?? 1.0;
+          const gxScale = es < 0.99 ? Math.max(0.55, es * 1.65) : 1.0;
+          const gyScale = es < 0.99 ? Math.max(0.42, es * 1.30) : 1.0;
           const open = isLeftPart ? openL : openR;
-          const gazeX = p.ParamEyeBallX * 9.5 + p.ParamEyeJellyX * 1.2;
-          const gazeY = -p.ParamEyeBallY * 6.5 + p.ParamEyeJellyY * 1.0;
+          const gazeX = (p.ParamEyeBallX * 9.5 + p.ParamEyeJellyX * 1.2) * gxScale;
+          const gazeY = (-p.ParamEyeBallY * 6.5 + p.ParamEyeJellyY * 1.0) * gyScale;
           const pupilScale = open > 1.02 ? 1 - (open - 1.02) * 0.20 : 1.0;
           const jellySquashX = 1 + p.ParamEyeJellyX * 0.038 - p.ParamEyeJellyY * 0.028;
           const jellySquashY = 1 - p.ParamEyeJellyX * 0.028 + p.ParamEyeJellyY * 0.042;
@@ -1971,9 +2148,12 @@ export class Live2DWebGLRenderer {
           break;
         }
         case PartRole.EYE_HIGHLIGHT_MAIN: {
+          const es = this.renderConfig.eyeDeformScale ?? 1.0;
+          const gxScale = es < 0.99 ? Math.max(0.55, es * 1.65) : 1.0;
+          const gyScale = es < 0.99 ? Math.max(0.42, es * 1.30) : 1.0;
           const open = isLeftPart ? openL : openR;
-          const gazeX = p.ParamEyeBallX * 10.0 + p.ParamEyeJellyX * 3.6;
-          const gazeY = -p.ParamEyeBallY * 6.8 + p.ParamEyeJellyY * 3.0;
+          const gazeX = (p.ParamEyeBallX * 10.0 + p.ParamEyeJellyX * 3.6) * gxScale;
+          const gazeY = (-p.ParamEyeBallY * 6.8 + p.ParamEyeJellyY * 3.0) * gyScale;
           const blinkSquishY = 0.68 + Math.min(1, open) * 0.32;
           const blinkSpreadX = 1 + (1 - Math.min(1, open)) * 0.18;
           x = boxCx + (x - boxCx) * blinkSpreadX + gazeX;
@@ -1986,8 +2166,11 @@ export class Live2DWebGLRenderer {
           break;
         }
         case PartRole.EYE_HIGHLIGHT_SUB: {
-          x += p.ParamEyeBallX * 9.0 - p.ParamEyeJellyX * 1.8;
-          y += -p.ParamEyeBallY * 6.0 + p.ParamEyeJellyY * 2.2;
+          const es = this.renderConfig.eyeDeformScale ?? 1.0;
+          const gxScale = es < 0.99 ? Math.max(0.55, es * 1.65) : 1.0;
+          const gyScale = es < 0.99 ? Math.max(0.42, es * 1.30) : 1.0;
+          x += (p.ParamEyeBallX * 9.0 - p.ParamEyeJellyX * 1.8) * gxScale;
+          y += (-p.ParamEyeBallY * 6.0 + p.ParamEyeJellyY * 2.2) * gyScale;
           const sideSign = isLeftPart ? 1 : -1;
           x = boxCx + (x - boxCx) * (1 - Math.max(0, -ax * sideSign) * 0.09);
           this.applyHeadTransformInPlace(x, y, 0.75, 0.70, 0.05);
@@ -1996,10 +2179,13 @@ export class Live2DWebGLRenderer {
           break;
         }
         case PartRole.EYE_STARRY: {
+          const es = this.renderConfig.eyeDeformScale ?? 1.0;
+          const gxScale = es < 0.99 ? Math.max(0.55, es * 1.65) : 1.0;
+          const gyScale = es < 0.99 ? Math.max(0.42, es * 1.30) : 1.0;
           const twinkle = 0.62 + 0.08 * Math.sin(timeSec * 5.2 + (isLeftPart ? 0.8 : 0));
           const starRot = Math.sin(timeSec * 2.4 + (isLeftPart ? 0.5 : 0)) * 0.07;
-          const gazeX = p.ParamEyeBallX * 9.6 + p.ParamEyeJellyX * 3.0;
-          const gazeY = -p.ParamEyeBallY * 6.5 + p.ParamEyeJellyY * 2.6;
+          const gazeX = (p.ParamEyeBallX * 9.6 + p.ParamEyeJellyX * 3.0) * gxScale;
+          const gazeY = (-p.ParamEyeBallY * 6.5 + p.ParamEyeJellyY * 2.6) * gyScale;
           x = boxCx + (x - boxCx) * twinkle;
           y = boxCy + (y - boxCy) * twinkle;
           this.rotate2DInPlace(x, y, boxCx, boxCy, starRot);
@@ -2013,19 +2199,21 @@ export class Live2DWebGLRenderer {
           break;
         }
         case PartRole.EYE_LASHES_UPPER: {
+          const es = this.renderConfig.eyeDeformScale ?? 1.0;
+          const wideScale = Math.max(0.75, es);
           const open = isLeftPart ? openL : openR;
           const smile = isLeftPart ? smileL : smileR;
           const closeAmt = Math.max(0, 1 - open);
           const wideAmt = Math.max(0, open - 1);
           const dropCurve = evalBezierPath1D(u, 0.55, 1.12, 1.12, 0.55);
-          y += closeAmt * 18.0 * dropCurve - wideAmt * 4.5 * dropCurve;
+          y += closeAmt * 18.0 * es * dropCurve - wideAmt * 4.5 * wideScale * dropCurve;
           if (smile > 0.01) {
             const smileArc = evalBezierPath1D(u, 0.15, -0.45, -0.45, 0.15);
-            y += smile * 3.2 * smileArc;
+            y += smile * 3.2 * es * smileArc;
           }
           const wingWeight = isLeftPart ? Math.pow(u, 2.2) : Math.pow(1 - u, 2.2);
-          y += p.ParamLashWiggle * 3.0 * wingWeight;
-          x += p.ParamLashWiggle * 1.1 * wingWeight * (isLeftPart ? 1 : -1);
+          y += p.ParamLashWiggle * 3.0 * es * wingWeight;
+          x += p.ParamLashWiggle * 1.1 * es * wingWeight * (isLeftPart ? 1 : -1);
           const sideSign = isLeftPart ? 1 : -1;
           x = boxCx + (x - boxCx) * (1 - Math.max(0, -ax * sideSign) * 0.10);
           this.applyHeadTransformInPlace(x, y, 0.73, 0.69, 0.05);
@@ -2034,9 +2222,10 @@ export class Live2DWebGLRenderer {
           break;
         }
         case PartRole.EYE_LASHES_LOWER: {
+          const es = this.renderConfig.eyeDeformScale ?? 1.0;
           const smile = isLeftPart ? smileL : smileR;
           const arch = evalBezierPath1D(u, 0.1, 1.0, 1.0, 0.1);
-          y -= smile * 4.2 * arch;
+          y -= smile * 4.2 * es * arch;
           const sideSign = isLeftPart ? 1 : -1;
           x = boxCx + (x - boxCx) * (1 - Math.max(0, -ax * sideSign) * 0.10);
           this.applyHeadTransformInPlace(x, y, 0.72, 0.68, 0.05);
@@ -2045,12 +2234,13 @@ export class Live2DWebGLRenderer {
           break;
         }
         case PartRole.EYE_CREASE: {
+          const es = this.renderConfig.eyeDeformScale ?? 1.0;
           const open = isLeftPart ? openL : openR;
           const smile = isLeftPart ? smileL : smileR;
           const closeAmt = Math.max(0, 1 - open);
           const wideAmt = Math.max(0, open - 1);
           const curve = evalBezierPath1D(u, 0.5, 1.08, 1.08, 0.5);
-          y += closeAmt * 11.0 * curve - wideAmt * 5.0 * curve - smile * 1.8 * curve;
+          y += closeAmt * 11.0 * es * curve - wideAmt * 5.0 * Math.max(0.65, es) * curve - smile * 1.8 * es * curve;
           const sideSign = isLeftPart ? 1 : -1;
           x = boxCx + (x - boxCx) * (1 - Math.max(0, -ax * sideSign) * 0.10);
           this.applyHeadTransformInPlace(x, y, 0.74, 0.70, 0.05);
@@ -2059,9 +2249,10 @@ export class Live2DWebGLRenderer {
           break;
         }
         case PartRole.EYE_CLOSED: {
+          const es = this.renderConfig.eyeDeformScale ?? 1.0;
           const smile = isLeftPart ? smileL : smileR;
           const arch = evalBezierPath1D(u, 0.1, 1.1, 1.1, 0.1);
-          y += (0.55 - smile) * 6.0 * arch;
+          y += (0.55 - smile) * 6.0 * es * arch;
           const sideSign = isLeftPart ? 1 : -1;
           x = boxCx + (x - boxCx) * (1 - Math.max(0, -ax * sideSign) * 0.10);
           this.applyHeadTransformInPlace(x, y, 0.73, 0.69, 0.05);
@@ -2096,11 +2287,12 @@ export class Live2DWebGLRenderer {
           break;
         }
         case PartRole.MOUTH_CLOSED: {
+          const ms = this.renderConfig.mouthDeformScale ?? 1.0;
           const cornerCurve = evalBezierPath1D(u, 1.0, -0.15, -0.15, 1.0);
           const widthFactor = Math.max(0.45, 0.92 + mouthForm * 0.22 - mouthPucker * 0.36);
           x = boxCx + (x - boxCx) * widthFactor + this.fMouthShiftX;
-          y -= mouthForm * 5.0 * cornerCurve;
-          y -= mouthX * (u - 0.5) * 6.0;
+          y -= mouthForm * 5.0 * ms * cornerCurve;
+          y -= mouthX * (u - 0.5) * 6.0 * ms;
           this.applyHeadTransformInPlace(x, y, 0.76, 0.70, 0.05);
           x = this.tmpX;
           y = this.tmpY;
@@ -2117,29 +2309,213 @@ export class Live2DWebGLRenderer {
           break;
         }
         case PartRole.MOUTH_CAVITY: {
-          const topY = b.y + b.h * 0.24;
-          const cornerLift = evalBezierPath1D(u, 1.0, 0.0, 0.0, 1.0) * (1 - v * 0.65);
-          x = boxCx + (x - boxCx) * Math.max(0.42, this.fMouthScaleX) + this.fMouthShiftX;
-          y = topY + (y - topY) * this.fMouthScaleY - mouthForm * 4.2 * cornerLift;
-          y -= mouthX * (u - 0.5) * 4.8;
+          if (anchors.hasSplitLips) {
+            const cx = anchors.splitLipCx;
+            const cy = anchors.splitLipCy;
+            const halfW = anchors.splitLipHalfW;
+            const s = (u - 0.5) * 2;
+            sampleSplitLipCurve(
+              s,
+              cy,
+              halfW,
+              this.splitLipParams,
+              this.splitLipMetrics,
+              this.splitLipSample
+            );
+            const yTop = this.splitLipSample.yUpper - 0.45;
+            const yBot = this.splitLipSample.yLower + 0.45;
+            x = cx + s * halfW * this.splitLipMetrics.scaleX + this.splitLipMetrics.shiftX;
+            y = yTop + (yBot - yTop) * v;
+            this.applyHeadTransformInPlace(x, y, 0.76, 0.70, 0.05);
+            x = this.tmpX;
+            y = this.tmpY;
+            break;
+          }
+          const ms = this.renderConfig.mouthDeformScale ?? 1.0;
+          const refCx = anchors.hasMouthCavityBounds ? anchors.mouthCavityCx : boxCx;
+          const refTopY = anchors.hasMouthCavityBounds ? anchors.mouthCavityTopY : b.y + b.h * 0.24;
+          const cu = anchors.hasMouthCavityBounds
+            ? Math.max(0, Math.min(1, (bx0 - anchors.mouthCavityX) / anchors.mouthCavityW))
+            : u;
+          const cv = anchors.hasMouthCavityBounds
+            ? Math.max(0, Math.min(1, (by0 - anchors.mouthCavityY) / anchors.mouthCavityH))
+            : v;
+          const cornerLift = evalBezierPath1D(cu, 1.0, 0.0, 0.0, 1.0) * (1 - cv * 0.65);
+          x = refCx + (x - refCx) * Math.max(0.42, this.fMouthScaleX) + this.fMouthShiftX;
+          y = refTopY + (y - refTopY) * this.fMouthScaleY - mouthForm * 4.2 * ms * cornerLift;
+          y -= mouthX * (cu - 0.5) * 4.8 * ms;
           this.applyHeadTransformInPlace(x, y, 0.76, 0.70, 0.05);
           x = this.tmpX;
           y = this.tmpY;
           break;
         }
         case PartRole.MOUTH_TEETH: {
+          if (anchors.hasSplitLips) {
+            const cx = anchors.splitLipCx;
+            const cy = anchors.splitLipCy;
+            const halfW = anchors.splitLipHalfW;
+            const sRaw = (bx0 - cx) / halfW;
+            sampleSplitLipCurve(
+              sRaw,
+              cy,
+              halfW,
+              this.splitLipParams,
+              this.splitLipMetrics,
+              this.splitLipSample
+            );
+            const sx = Math.max(0.62, Math.min(1.16, this.splitLipMetrics.scaleX * 0.98));
+            const tuckY = -(mouthPucker * 1.4 + mouthFunnel * 1.05);
+            const anchorY =
+              this.splitLipSample.yUpper * 0.55 + this.splitLipCenter.yUpper * 0.45 - 0.72 + tuckY;
+            x = cx + (bx0 - cx) * sx + this.splitLipMetrics.shiftX * 0.96;
+            y = anchorY + (by0 - b.y) * (0.86 + mouthOpen * 0.14);
+            this.applyHeadTransformInPlace(x, y, 0.76, 0.70, 0.05);
+            x = this.tmpX;
+            y = this.tmpY;
+            break;
+          }
+          const ms = this.renderConfig.mouthDeformScale ?? 1.0;
+          const refCx = anchors.hasMouthCavityBounds ? anchors.mouthCavityCx : boxCx;
           const topY = b.y + b.h * 0.22;
-          x = boxCx + (x - boxCx) * Math.max(0.55, this.fMouthScaleX * 0.94) + this.fMouthShiftX * 0.96;
-          y = topY + (y - topY) * (0.55 + mouthOpen * 0.45) - mouthForm * 1.5 - mouthX * (u - 0.5) * 3.6;
+          x = refCx + (x - refCx) * Math.max(0.55, this.fMouthScaleX * 0.94) + this.fMouthShiftX * 0.96;
+          y = topY + (y - topY) * (0.55 + mouthOpen * 0.45) - mouthForm * 1.5 * ms - mouthX * (u - 0.5) * 3.6 * ms;
+          this.applyHeadTransformInPlace(x, y, 0.76, 0.70, 0.05);
+          x = this.tmpX;
+          y = this.tmpY;
+          break;
+        }
+        case PartRole.MOUTH_TEETH_LOWER: {
+          const cx = anchors.splitLipCx;
+          const cy = anchors.splitLipCy;
+          const halfW = anchors.splitLipHalfW;
+          const sRaw = (bx0 - cx) / halfW;
+          sampleSplitLipCurve(
+            sRaw,
+            cy,
+            halfW,
+            this.splitLipParams,
+            this.splitLipMetrics,
+            this.splitLipSample
+          );
+          const sx = Math.max(0.60, Math.min(1.14, this.splitLipMetrics.scaleX * 0.95));
+          const recessY = (1 - mouthOpen) * 1.6 + mouthPucker * 1.5 + mouthFunnel * 1.15;
+          const bottomAnchorY =
+            this.splitLipSample.yLower * 0.55 + this.splitLipCenter.yLower * 0.45 + 1.35 + recessY;
+          x = cx + (bx0 - cx) * sx + this.splitLipMetrics.shiftX * 0.95;
+          y = bottomAnchorY - (b.y + b.h - by0) * (0.84 + mouthOpen * 0.16);
           this.applyHeadTransformInPlace(x, y, 0.76, 0.70, 0.05);
           x = this.tmpX;
           y = this.tmpY;
           break;
         }
         case PartRole.MOUTH_TONGUE: {
+          if (anchors.hasSplitLips) {
+            const cx = anchors.splitLipCx;
+            const sx = Math.max(0.55, Math.min(1.15, this.splitLipMetrics.scaleX * 0.96));
+            const tongueAnchorY =
+              this.splitLipCenter.yUpper +
+              (this.splitLipCenter.yLower - this.splitLipCenter.yUpper) * 0.36 +
+              0.4 -
+              mouthOpen * 0.4;
+            x = cx + (bx0 - cx) * sx + this.splitLipMetrics.shiftX * 0.92;
+            y =
+              tongueAnchorY +
+              (by0 - b.y) * (0.76 + mouthOpen * 0.26) -
+              mouthX * (u - 0.5) * 1.4;
+            this.applyHeadTransformInPlace(x, y, 0.76, 0.70, 0.05);
+            x = this.tmpX;
+            y = this.tmpY;
+            break;
+          }
+          const ms = this.renderConfig.mouthDeformScale ?? 1.0;
+          const refCx = anchors.hasMouthCavityBounds ? anchors.mouthCavityCx : boxCx;
           const topY = b.y + b.h * 0.15;
-          x = boxCx + (x - boxCx) * Math.max(0.5, this.fMouthScaleX * 0.95) + this.fMouthShiftX * 0.96;
-          y = topY + (y - topY) * (0.38 + mouthOpen * 0.8) + mouthOpen * 3.2 + mouthPucker * 2.2 - mouthX * (u - 0.5) * 3.6;
+          x = refCx + (x - refCx) * Math.max(0.5, this.fMouthScaleX * 0.95) + this.fMouthShiftX * 0.96;
+          y = topY + (y - topY) * (0.38 + mouthOpen * 0.8) + mouthOpen * 3.2 * ms + mouthPucker * 2.2 * ms - mouthX * (u - 0.5) * 3.6 * ms;
+          this.applyHeadTransformInPlace(x, y, 0.76, 0.70, 0.05);
+          x = this.tmpX;
+          y = this.tmpY;
+          break;
+        }
+        case PartRole.MOUTH_SKIN_UPPER: {
+          const cx = anchors.splitLipCx;
+          const cy = anchors.splitLipCy;
+          const halfW = anchors.splitLipHalfW;
+          const sRaw = (bx0 - cx) / halfW;
+          sampleSplitLipCurve(
+            sRaw,
+            cy,
+            halfW,
+            this.splitLipParams,
+            this.splitLipMetrics,
+            this.splitLipSample
+          );
+          const topY = this.splitLipSample.yUpper - b.h * (0.92 - mouthOpen * 0.10);
+          const botY = this.splitLipSample.yUpper + 0.12;
+          x = cx + sRaw * halfW * this.splitLipMetrics.scaleX + this.splitLipMetrics.shiftX;
+          y = topY + (botY - topY) * v;
+          this.applyHeadTransformInPlace(x, y, 0.76, 0.70, 0.05);
+          x = this.tmpX;
+          y = this.tmpY;
+          break;
+        }
+        case PartRole.MOUTH_SKIN_LOWER: {
+          const cx = anchors.splitLipCx;
+          const cy = anchors.splitLipCy;
+          const halfW = anchors.splitLipHalfW;
+          const sRaw = (bx0 - cx) / halfW;
+          sampleSplitLipCurve(
+            sRaw,
+            cy,
+            halfW,
+            this.splitLipParams,
+            this.splitLipMetrics,
+            this.splitLipSample
+          );
+          const topY = this.splitLipSample.yLower - 0.12;
+          const botY = this.splitLipSample.yLower + b.h * 0.92;
+          x = cx + sRaw * halfW * this.splitLipMetrics.scaleX + this.splitLipMetrics.shiftX;
+          y = topY + (botY - topY) * v;
+          this.applyHeadTransformInPlace(x, y, 0.76, 0.70, 0.05);
+          x = this.tmpX;
+          y = this.tmpY;
+          break;
+        }
+        case PartRole.MOUTH_LIP_UPPER: {
+          const cx = anchors.splitLipCx;
+          const cy = anchors.splitLipCy;
+          const halfW = anchors.splitLipHalfW;
+          const sRaw = (bx0 - cx) / halfW;
+          sampleSplitLipCurve(
+            sRaw,
+            cy,
+            halfW,
+            this.splitLipParams,
+            this.splitLipMetrics,
+            this.splitLipSample
+          );
+          x = cx + sRaw * halfW * this.splitLipMetrics.scaleX + this.splitLipMetrics.shiftX;
+          y = this.splitLipSample.yUpper + (v - 0.5) * b.h;
+          this.applyHeadTransformInPlace(x, y, 0.76, 0.70, 0.05);
+          x = this.tmpX;
+          y = this.tmpY;
+          break;
+        }
+        case PartRole.MOUTH_LIP_LOWER: {
+          const cx = anchors.splitLipCx;
+          const cy = anchors.splitLipCy;
+          const halfW = anchors.splitLipHalfW;
+          const sRaw = (bx0 - cx) / halfW;
+          sampleSplitLipCurve(
+            sRaw,
+            cy,
+            halfW,
+            this.splitLipParams,
+            this.splitLipMetrics,
+            this.splitLipSample
+          );
+          x = cx + sRaw * halfW * this.splitLipMetrics.scaleX + this.splitLipMetrics.shiftX;
+          y = this.splitLipSample.yLower + (v - 0.22) * (b.h * (1.0 - mouthPucker * 0.10));
           this.applyHeadTransformInPlace(x, y, 0.76, 0.70, 0.05);
           x = this.tmpX;
           y = this.tmpY;
@@ -2190,6 +2566,18 @@ export class Live2DWebGLRenderer {
           x += p.ParamAhoge * 11 * tipFlex * tipFlex;
           this.rotate2DInPlace(x, y, rootX, rootY, p.ParamAhoge * 0.36);
           this.applyHeadTransformInPlace(this.tmpX, this.tmpY, 0.72, 0.88, 0.04);
+          x = this.tmpX;
+          y = this.tmpY;
+          break;
+        }
+        case PartRole.PROP_FACE: {
+          // Face-mounted accessories (glasses, monocle, bandages) lock rigidly to the eye/nose bridge plane
+          // with subtle forward parallax (between eyes 0.73/0.69 and bangs 0.88/0.82) and gentle yaw foreshortening.
+          const faceCx = this.fHeadBase0X;
+          const sideSign = bx0 >= faceCx ? 1 : -1;
+          const yawShrink = 1 - Math.max(0, -ax * sideSign) * 0.08;
+          x = faceCx + (x - faceCx) * yawShrink;
+          this.applyHeadTransformInPlace(x, y, 0.80, 0.74, 0.052);
           x = this.tmpX;
           y = this.tmpY;
           break;
@@ -2506,7 +2894,14 @@ export class Live2DWebGLRenderer {
       }
 
       // Anime Pass 2: Translucent "透眉 & 透眼" Over-Bangs Pass (runs ONCE after all bangs strands!)
-      if (this.lastBangsPartId !== null && part.meta.id === this.lastBangsPartId && hasVisibleBangs) {
+      const lashThroughAlpha = this.renderConfig.lashOverBangsAlpha ?? 0.28;
+      const browThroughAlpha = this.renderConfig.browOverBangsAlpha ?? 0.68;
+      if (
+        this.lastBangsPartId !== null &&
+        part.meta.id === this.lastBangsPartId &&
+        hasVisibleBangs &&
+        (lashThroughAlpha > 0.001 || browThroughAlpha > 0.001)
+      ) {
         this.setStencilTest(true);
         gl.clear(gl.STENCIL_BUFFER_BIT);
         this.setColorMask(false);
@@ -2522,17 +2917,21 @@ export class Live2DWebGLRenderer {
         gl.stencilFunc(gl.EQUAL, 1, 0xff);
         gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
 
-        for (let li = 0; li < this.lashThroughParts.length; li++) {
-          const tp = this.lashThroughParts[li];
-          if (tp.meta.visible && tp.liveOpacity > 0.02) {
-            this.drawPartMesh(tp, tp.liveOpacity * 0.28, 0, 0, 0, 0);
+        if (lashThroughAlpha > 0.001) {
+          for (let li = 0; li < this.lashThroughParts.length; li++) {
+            const tp = this.lashThroughParts[li];
+            if (tp.meta.visible && tp.liveOpacity > 0.02) {
+              this.drawPartMesh(tp, tp.liveOpacity * lashThroughAlpha, 0, 0, 0, 0);
+            }
           }
         }
 
-        for (let bi = 0; bi < this.browParts.length; bi++) {
-          const bp = this.browParts[bi];
-          if (bp.meta.visible && bp.liveOpacity > 0.02) {
-            this.drawPartMesh(bp, bp.liveOpacity * 0.68, 0, 0, 0, 0);
+        if (browThroughAlpha > 0.001) {
+          for (let bi = 0; bi < this.browParts.length; bi++) {
+            const bp = this.browParts[bi];
+            if (bp.meta.visible && bp.liveOpacity > 0.02) {
+              this.drawPartMesh(bp, bp.liveOpacity * browThroughAlpha, 0, 0, 0, 0);
+            }
           }
         }
 

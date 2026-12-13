@@ -43,6 +43,7 @@ const VALID_PROP_ANCHORS = new Set<PropAttachAnchor>([
   'hand_L',
   'shoulder_R',
   'shoulder_L',
+  'legs',
 ]);
 
 function parsePropSpec(raw: unknown, field: string): CharacterPropSpec {
@@ -97,6 +98,23 @@ function parseCharacterPack(raw: unknown, sourcePath: string): CharacterPack {
     alpha: asNumber(raw.render.bangsShadow.alpha, `${sourcePath}.render.bangsShadow.alpha`),
     offsetY: asNumber(raw.render.bangsShadow.offsetY, `${sourcePath}.render.bangsShadow.offsetY`),
   };
+  const render: CharacterPack['render'] = { bangsShadow };
+  if (raw.render.browOverBangsAlpha !== undefined) {
+    const v = asNumber(raw.render.browOverBangsAlpha, `${sourcePath}.render.browOverBangsAlpha`);
+    render.browOverBangsAlpha = Math.max(0, Math.min(1, v));
+  }
+  if (raw.render.lashOverBangsAlpha !== undefined) {
+    const v = asNumber(raw.render.lashOverBangsAlpha, `${sourcePath}.render.lashOverBangsAlpha`);
+    render.lashOverBangsAlpha = Math.max(0, Math.min(1, v));
+  }
+  if (raw.render.mouthDeformScale !== undefined) {
+    const v = asNumber(raw.render.mouthDeformScale, `${sourcePath}.render.mouthDeformScale`);
+    render.mouthDeformScale = Math.max(0.3, Math.min(1.5, v));
+  }
+  if (raw.render.eyeDeformScale !== undefined) {
+    const v = asNumber(raw.render.eyeDeformScale, `${sourcePath}.render.eyeDeformScale`);
+    render.eyeDeformScale = Math.max(0.25, Math.min(1.5, v));
+  }
 
   if (!isRecord(raw.i18n)) {
     throw new Error(`Missing i18n map in ${sourcePath}`);
@@ -126,7 +144,7 @@ function parseCharacterPack(raw: unknown, sourcePath: string): CharacterPack {
     assetBase,
     rigUrl: `${assetBase}/${rigFile}`,
     avatar: { candidates, badgeStyle },
-    render: { bangsShadow },
+    render,
     props,
     license,
     i18n,

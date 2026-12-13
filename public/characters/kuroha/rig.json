@@ -1,0 +1,1275 @@
+{
+  "schema": 2,
+  "modelName": "Kuroha · NB3 Painterly Live2D",
+  "version": "1.0.0-nb3-painterly",
+  "headPivot": [
+    431,
+    228
+  ],
+  "neckPivot": [
+    431,
+    254
+  ],
+  "eyeLCenter": [
+    457.5,
+    174
+  ],
+  "eyeRCenter": [
+    404.8,
+    173.5
+  ],
+  "mouthCenter": [
+    431,
+    212
+  ],
+  "canvasWidth": 864,
+  "canvasHeight": 1152,
+  "parts": [
+    {
+      "id": "back_hair",
+      "name": "Back Hair Core",
+      "nameZh": "后发主体",
+      "group": "hair",
+      "zIndex": 0,
+      "pivot": [
+        431,
+        145
+      ],
+      "meshCols": 16,
+      "meshRows": 14,
+      "src": "./characters/kuroha/parts/back_hair.png",
+      "bounds": {
+        "x": 357,
+        "y": 77,
+        "w": 152,
+        "h": 176
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "hair_back_R",
+      "name": "Back Hair Right Strand",
+      "nameZh": "右后发束",
+      "group": "hair",
+      "zIndex": 1,
+      "pivot": [
+        403,
+        178
+      ],
+      "meshCols": 8,
+      "meshRows": 8,
+      "src": "./characters/kuroha/parts/hair_back_R.png",
+      "bounds": {
+        "x": 358,
+        "y": 172,
+        "w": 55,
+        "h": 79
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "hair_back_L",
+      "name": "Back Hair Left Strand",
+      "nameZh": "左后发束",
+      "group": "hair",
+      "zIndex": 2,
+      "pivot": [
+        459,
+        178
+      ],
+      "meshCols": 8,
+      "meshRows": 8,
+      "src": "./characters/kuroha/parts/hair_back_L.png",
+      "bounds": {
+        "x": 450,
+        "y": 172,
+        "w": 55,
+        "h": 81
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "arm_R",
+      "name": "Right Arm & Sleeve",
+      "nameZh": "右臂与长袖",
+      "group": "body",
+      "zIndex": 3,
+      "pivot": [
+        354,
+        294
+      ],
+      "meshCols": 10,
+      "meshRows": 14,
+      "src": "./characters/kuroha/parts/arm_R.png",
+      "bounds": {
+        "x": 270,
+        "y": 273,
+        "w": 97,
+        "h": 416
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "arm_L",
+      "name": "Left Arm & Sleeve",
+      "nameZh": "左臂与长袖",
+      "group": "body",
+      "zIndex": 4,
+      "pivot": [
+        504,
+        294
+      ],
+      "meshCols": 10,
+      "meshRows": 14,
+      "src": "./characters/kuroha/parts/arm_L.png",
+      "bounds": {
+        "x": 492,
+        "y": 272,
+        "w": 85,
+        "h": 414
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "body_inner",
+      "name": "Neck, Torso & Legs",
+      "nameZh": "颈部、内衬与腿部",
+      "group": "body",
+      "zIndex": 5,
+      "pivot": [
+        431,
+        252
+      ],
+      "meshCols": 16,
+      "meshRows": 36,
+      "src": "./characters/kuroha/parts/body_inner.png",
+      "bounds": {
+        "x": 322,
+        "y": 204,
+        "w": 257,
+        "h": 924
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "prop_dark_tights",
+      "name": "Sheer Dark Tights",
+      "nameZh": "黑丝透肤袜",
+      "group": "accessory",
+      "zIndex": 6,
+      "pivot": [
+        431,
+        770
+      ],
+      "meshCols": 12,
+      "meshRows": 18,
+      "src": "./characters/kuroha/parts/prop_dark_tights.png",
+      "bounds": {
+        "x": 322,
+        "y": 599,
+        "w": 228,
+        "h": 325
+      },
+      "visible": false,
+      "opacity": 1,
+      "clipBy": "body_inner"
+    },
+    {
+      "id": "neck_shadow",
+      "name": "Dynamic Chin Shadow",
+      "nameZh": "下颌颈影",
+      "group": "body",
+      "zIndex": 7,
+      "pivot": [
+        431,
+        238
+      ],
+      "meshCols": 6,
+      "meshRows": 4,
+      "src": "./characters/kuroha/parts/neck_shadow.png",
+      "bounds": {
+        "x": 407,
+        "y": 230,
+        "w": 49,
+        "h": 26
+      },
+      "visible": true,
+      "opacity": 1,
+      "clipBy": "body_inner"
+    },
+    {
+      "id": "skirt_pleated",
+      "name": "Pleated Skirt",
+      "nameZh": "百褶裙",
+      "group": "body",
+      "zIndex": 8,
+      "pivot": [
+        430,
+        485
+      ],
+      "meshCols": 16,
+      "meshRows": 14,
+      "src": "./characters/kuroha/parts/skirt_pleated.png",
+      "bounds": {
+        "x": 296,
+        "y": 473,
+        "w": 269,
+        "h": 287
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "jacket_torso",
+      "name": "Collared Shirt Torso",
+      "nameZh": "白衬衫衣身",
+      "group": "body",
+      "zIndex": 9,
+      "pivot": [
+        431,
+        355
+      ],
+      "meshCols": 14,
+      "meshRows": 12,
+      "src": "./characters/kuroha/parts/jacket_torso.png",
+      "bounds": {
+        "x": 322,
+        "y": 238,
+        "w": 214,
+        "h": 253
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "pose_arms_folded",
+      "name": "Folded Arms Pose",
+      "nameZh": "抱臂姿态",
+      "group": "body",
+      "zIndex": 10,
+      "pivot": [
+        431,
+        355
+      ],
+      "meshCols": 14,
+      "meshRows": 16,
+      "src": "./characters/kuroha/parts/pose_arms_folded.png",
+      "bounds": {
+        "x": 292,
+        "y": 270,
+        "w": 276,
+        "h": 410
+      },
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "id": "collar_ribbon",
+      "name": "Neck Ribbon",
+      "nameZh": "黑色领结",
+      "group": "body",
+      "zIndex": 11,
+      "pivot": [
+        431,
+        286
+      ],
+      "meshCols": 8,
+      "meshRows": 6,
+      "src": "./characters/kuroha/parts/collar_ribbon.png",
+      "bounds": {
+        "x": 390,
+        "y": 274,
+        "w": 79,
+        "h": 97
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "ear_R",
+      "name": "Right Ear",
+      "nameZh": "右耳",
+      "group": "head",
+      "zIndex": 12,
+      "pivot": [
+        380,
+        183
+      ],
+      "meshCols": 4,
+      "meshRows": 4,
+      "src": "./characters/kuroha/parts/ear_R.png",
+      "bounds": {
+        "x": 369,
+        "y": 171,
+        "w": 17,
+        "h": 25
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "ear_L",
+      "name": "Left Ear",
+      "nameZh": "左耳",
+      "group": "head",
+      "zIndex": 13,
+      "pivot": [
+        481,
+        183
+      ],
+      "meshCols": 4,
+      "meshRows": 4,
+      "src": "./characters/kuroha/parts/ear_L.png",
+      "bounds": {
+        "x": 476,
+        "y": 171,
+        "w": 17,
+        "h": 25
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "face_base",
+      "name": "Face Base",
+      "nameZh": "面部底色",
+      "group": "head",
+      "zIndex": 14,
+      "pivot": [
+        431,
+        178
+      ],
+      "meshCols": 14,
+      "meshRows": 14,
+      "src": "./characters/kuroha/parts/face_base.png",
+      "bounds": {
+        "x": 377,
+        "y": 97,
+        "w": 108,
+        "h": 142
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "face_gloom_shadow",
+      "name": "Forehead Gloom Shadow",
+      "nameZh": "额头阴郁阴影",
+      "group": "face",
+      "zIndex": 15,
+      "pivot": [
+        431,
+        152
+      ],
+      "meshCols": 8,
+      "meshRows": 6,
+      "src": "./characters/kuroha/parts/face_gloom_shadow.png",
+      "bounds": {
+        "x": 378,
+        "y": 113,
+        "w": 106,
+        "h": 69
+      },
+      "visible": true,
+      "opacity": 1,
+      "clipBy": "face_base"
+    },
+    {
+      "id": "nose",
+      "name": "Nose",
+      "nameZh": "鼻子",
+      "group": "face",
+      "zIndex": 16,
+      "pivot": [
+        430.5,
+        193
+      ],
+      "meshCols": 2,
+      "meshRows": 2,
+      "src": "./characters/kuroha/parts/nose.png",
+      "bounds": {
+        "x": 424,
+        "y": 188,
+        "w": 14,
+        "h": 12
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "eye_R_sclera",
+      "name": "Right Sclera",
+      "nameZh": "右眼白",
+      "group": "face",
+      "zIndex": 17,
+      "pivot": [
+        404.76,
+        173.5
+      ],
+      "meshCols": 8,
+      "meshRows": 4,
+      "src": "./characters/kuroha/parts/eye_R_sclera.png",
+      "bounds": {
+        "x": 387,
+        "y": 166,
+        "w": 34,
+        "h": 15
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "eye_L_sclera",
+      "name": "Left Sclera",
+      "nameZh": "左眼白",
+      "group": "face",
+      "zIndex": 18,
+      "pivot": [
+        457.47,
+        174
+      ],
+      "meshCols": 8,
+      "meshRows": 4,
+      "src": "./characters/kuroha/parts/eye_L_sclera.png",
+      "bounds": {
+        "x": 442,
+        "y": 167,
+        "w": 35,
+        "h": 14
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "eye_R_iris",
+      "name": "Right Iris",
+      "nameZh": "右虹膜",
+      "group": "face",
+      "zIndex": 19,
+      "pivot": [
+        404.76,
+        173.5
+      ],
+      "meshCols": 6,
+      "meshRows": 6,
+      "src": "./characters/kuroha/parts/eye_R_iris.png",
+      "bounds": {
+        "x": 397,
+        "y": 162,
+        "w": 17,
+        "h": 16
+      },
+      "visible": true,
+      "opacity": 1,
+      "clipBy": "eye_R_sclera"
+    },
+    {
+      "id": "eye_L_iris",
+      "name": "Left Iris",
+      "nameZh": "左虹膜",
+      "group": "face",
+      "zIndex": 20,
+      "pivot": [
+        457.47,
+        174
+      ],
+      "meshCols": 6,
+      "meshRows": 6,
+      "src": "./characters/kuroha/parts/eye_L_iris.png",
+      "bounds": {
+        "x": 450,
+        "y": 162,
+        "w": 16,
+        "h": 16
+      },
+      "visible": true,
+      "opacity": 1,
+      "clipBy": "eye_L_sclera"
+    },
+    {
+      "id": "eye_R_highlight_sub",
+      "name": "Right Secondary Highlight",
+      "nameZh": "右眼副高光",
+      "group": "face",
+      "zIndex": 21,
+      "pivot": [
+        404.76,
+        173.5
+      ],
+      "meshCols": 4,
+      "meshRows": 4,
+      "src": "./characters/kuroha/parts/eye_R_highlight_sub.png",
+      "bounds": {
+        "x": 429,
+        "y": 285,
+        "w": 8,
+        "h": 8
+      },
+      "visible": true,
+      "opacity": 1,
+      "clipBy": "eye_R_sclera"
+    },
+    {
+      "id": "eye_L_highlight_sub",
+      "name": "Left Secondary Highlight",
+      "nameZh": "左眼副高光",
+      "group": "face",
+      "zIndex": 22,
+      "pivot": [
+        457.47,
+        174
+      ],
+      "meshCols": 4,
+      "meshRows": 4,
+      "src": "./characters/kuroha/parts/eye_L_highlight_sub.png",
+      "bounds": {
+        "x": 429,
+        "y": 285,
+        "w": 8,
+        "h": 8
+      },
+      "visible": true,
+      "opacity": 1,
+      "clipBy": "eye_L_sclera"
+    },
+    {
+      "id": "eye_R_highlight_main",
+      "name": "Right Primary Highlight",
+      "nameZh": "右眼主高光",
+      "group": "face",
+      "zIndex": 23,
+      "pivot": [
+        404.76,
+        173.5
+      ],
+      "meshCols": 4,
+      "meshRows": 4,
+      "src": "./characters/kuroha/parts/eye_R_highlight_main.png",
+      "bounds": {
+        "x": 429,
+        "y": 285,
+        "w": 8,
+        "h": 8
+      },
+      "visible": true,
+      "opacity": 1,
+      "clipBy": "eye_R_sclera"
+    },
+    {
+      "id": "eye_L_highlight_main",
+      "name": "Left Primary Highlight",
+      "nameZh": "左眼主高光",
+      "group": "face",
+      "zIndex": 24,
+      "pivot": [
+        457.47,
+        174
+      ],
+      "meshCols": 4,
+      "meshRows": 4,
+      "src": "./characters/kuroha/parts/eye_L_highlight_main.png",
+      "bounds": {
+        "x": 429,
+        "y": 285,
+        "w": 8,
+        "h": 8
+      },
+      "visible": true,
+      "opacity": 1,
+      "clipBy": "eye_L_sclera"
+    },
+    {
+      "id": "eye_R_lashes_lower",
+      "name": "Right Lower Lashes",
+      "nameZh": "右下睫毛",
+      "group": "face",
+      "zIndex": 25,
+      "pivot": [
+        404.76,
+        173.5
+      ],
+      "meshCols": 6,
+      "meshRows": 2,
+      "src": "./characters/kuroha/parts/eye_R_lashes_lower.png",
+      "bounds": {
+        "x": 390,
+        "y": 175,
+        "w": 30,
+        "h": 9
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "eye_L_lashes_lower",
+      "name": "Left Lower Lashes",
+      "nameZh": "左下睫毛",
+      "group": "face",
+      "zIndex": 26,
+      "pivot": [
+        457.47,
+        174
+      ],
+      "meshCols": 6,
+      "meshRows": 2,
+      "src": "./characters/kuroha/parts/eye_L_lashes_lower.png",
+      "bounds": {
+        "x": 445,
+        "y": 175,
+        "w": 28,
+        "h": 9
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "eye_R_lashes_upper",
+      "name": "Right Upper Lashes",
+      "nameZh": "右上睫毛",
+      "group": "face",
+      "zIndex": 27,
+      "pivot": [
+        404.76,
+        173.5
+      ],
+      "meshCols": 8,
+      "meshRows": 4,
+      "src": "./characters/kuroha/parts/eye_R_lashes_upper.png",
+      "bounds": {
+        "x": 386,
+        "y": 162,
+        "w": 35,
+        "h": 14
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "eye_L_lashes_upper",
+      "name": "Left Upper Lashes",
+      "nameZh": "左上睫毛",
+      "group": "face",
+      "zIndex": 28,
+      "pivot": [
+        457.47,
+        174
+      ],
+      "meshCols": 8,
+      "meshRows": 4,
+      "src": "./characters/kuroha/parts/eye_L_lashes_upper.png",
+      "bounds": {
+        "x": 442,
+        "y": 162,
+        "w": 35,
+        "h": 15
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "eye_R_starry",
+      "name": "Right Starry Eye",
+      "nameZh": "右星星眼",
+      "group": "face",
+      "zIndex": 29,
+      "pivot": [
+        404.76,
+        171.6
+      ],
+      "meshCols": 6,
+      "meshRows": 6,
+      "src": "./characters/kuroha/parts/eye_R_starry.png",
+      "bounds": {
+        "x": 391,
+        "y": 160,
+        "w": 29,
+        "h": 24
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "eye_L_starry",
+      "name": "Left Starry Eye",
+      "nameZh": "左星星眼",
+      "group": "face",
+      "zIndex": 30,
+      "pivot": [
+        457.47,
+        171.6
+      ],
+      "meshCols": 6,
+      "meshRows": 6,
+      "src": "./characters/kuroha/parts/eye_L_starry.png",
+      "bounds": {
+        "x": 444,
+        "y": 160,
+        "w": 28,
+        "h": 24
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "eye_R_crease",
+      "name": "Right Eyelid Crease",
+      "nameZh": "右双眼皮线",
+      "group": "face",
+      "zIndex": 31,
+      "pivot": [
+        404.76,
+        173.5
+      ],
+      "meshCols": 6,
+      "meshRows": 2,
+      "src": "./characters/kuroha/parts/eye_R_crease.png",
+      "bounds": {
+        "x": 401,
+        "y": 159,
+        "w": 19,
+        "h": 8
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "eye_L_crease",
+      "name": "Left Eyelid Crease",
+      "nameZh": "左双眼皮线",
+      "group": "face",
+      "zIndex": 32,
+      "pivot": [
+        457.47,
+        174
+      ],
+      "meshCols": 6,
+      "meshRows": 2,
+      "src": "./characters/kuroha/parts/eye_L_crease.png",
+      "bounds": {
+        "x": 441,
+        "y": 159,
+        "w": 26,
+        "h": 9
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "eye_R_closed",
+      "name": "Right Closed Eyelid",
+      "nameZh": "右闭眼线",
+      "group": "face",
+      "zIndex": 33,
+      "pivot": [
+        404.76,
+        173.5
+      ],
+      "meshCols": 8,
+      "meshRows": 4,
+      "src": "./characters/kuroha/parts/eye_R_closed.png",
+      "bounds": {
+        "x": 385,
+        "y": 169,
+        "w": 36,
+        "h": 14
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "eye_L_closed",
+      "name": "Left Closed Eyelid",
+      "nameZh": "左闭眼线",
+      "group": "face",
+      "zIndex": 34,
+      "pivot": [
+        457.47,
+        174
+      ],
+      "meshCols": 8,
+      "meshRows": 4,
+      "src": "./characters/kuroha/parts/eye_L_closed.png",
+      "bounds": {
+        "x": 443,
+        "y": 170,
+        "w": 33,
+        "h": 13
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "mouth_cavity",
+      "name": "Mouth Cavity",
+      "nameZh": "口腔内壁",
+      "group": "face",
+      "zIndex": 35,
+      "pivot": [
+        431,
+        212
+      ],
+      "meshCols": 12,
+      "meshRows": 8,
+      "src": "./characters/kuroha/parts/mouth_cavity.png",
+      "bounds": {
+        "x": 418,
+        "y": 205.5,
+        "w": 26,
+        "h": 13
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "mouth_tongue",
+      "name": "Mouth Tongue",
+      "nameZh": "舌头",
+      "group": "face",
+      "zIndex": 36,
+      "pivot": [
+        431,
+        212
+      ],
+      "meshCols": 10,
+      "meshRows": 8,
+      "src": "./characters/kuroha/parts/mouth_tongue.png",
+      "bounds": {
+        "x": 419,
+        "y": 209.5,
+        "w": 24,
+        "h": 13
+      },
+      "visible": true,
+      "opacity": 1,
+      "clipBy": "mouth_cavity"
+    },
+    {
+      "id": "mouth_teeth",
+      "name": "Upper Teeth",
+      "nameZh": "上排牙齿",
+      "group": "face",
+      "zIndex": 37,
+      "pivot": [
+        431,
+        212
+      ],
+      "meshCols": 12,
+      "meshRows": 4,
+      "src": "./characters/kuroha/parts/mouth_teeth.png",
+      "bounds": {
+        "x": 415.8,
+        "y": 207,
+        "w": 30.4,
+        "h": 4.3
+      },
+      "visible": true,
+      "opacity": 1,
+      "clipBy": "mouth_cavity"
+    },
+    {
+      "id": "mouth_teeth_lower",
+      "name": "Lower Teeth",
+      "nameZh": "下排牙齿",
+      "group": "face",
+      "zIndex": 38,
+      "pivot": [
+        431,
+        212
+      ],
+      "meshCols": 12,
+      "meshRows": 4,
+      "src": "./characters/kuroha/parts/mouth_teeth_lower.png",
+      "bounds": {
+        "x": 415.8,
+        "y": 213,
+        "w": 30.4,
+        "h": 3.1
+      },
+      "visible": true,
+      "opacity": 1,
+      "clipBy": "mouth_cavity"
+    },
+    {
+      "id": "mouth_skin_upper",
+      "name": "Upper Lip Skin",
+      "nameZh": "上唇遮罩肤色",
+      "group": "face",
+      "zIndex": 39,
+      "pivot": [
+        431,
+        212
+      ],
+      "meshCols": 12,
+      "meshRows": 6,
+      "src": "./characters/kuroha/parts/mouth_skin_upper.png",
+      "bounds": {
+        "x": 414,
+        "y": 202,
+        "w": 34,
+        "h": 10
+      },
+      "visible": true,
+      "opacity": 1,
+      "clipBy": "face_base"
+    },
+    {
+      "id": "mouth_skin_lower",
+      "name": "Lower Lip Skin",
+      "nameZh": "下唇遮罩肤色",
+      "group": "face",
+      "zIndex": 40,
+      "pivot": [
+        431,
+        212
+      ],
+      "meshCols": 12,
+      "meshRows": 6,
+      "src": "./characters/kuroha/parts/mouth_skin_lower.png",
+      "bounds": {
+        "x": 414,
+        "y": 212,
+        "w": 34,
+        "h": 10
+      },
+      "visible": true,
+      "opacity": 1,
+      "clipBy": "face_base"
+    },
+    {
+      "id": "mouth_lip_upper",
+      "name": "Upper Lip Line",
+      "nameZh": "上唇线",
+      "group": "face",
+      "zIndex": 41,
+      "pivot": [
+        431,
+        212
+      ],
+      "meshCols": 12,
+      "meshRows": 4,
+      "src": "./characters/kuroha/parts/mouth_lip_upper.png",
+      "bounds": {
+        "x": 416.8,
+        "y": 208.7,
+        "w": 28.4,
+        "h": 6.6
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "mouth_lip_lower",
+      "name": "Lower Lip Line",
+      "nameZh": "下唇",
+      "group": "face",
+      "zIndex": 42,
+      "pivot": [
+        431,
+        212
+      ],
+      "meshCols": 12,
+      "meshRows": 6,
+      "src": "./characters/kuroha/parts/mouth_lip_lower.png",
+      "bounds": {
+        "x": 416.8,
+        "y": 209.9,
+        "w": 28.4,
+        "h": 9.6
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "prop_cheek_bandage",
+      "name": "Cheek Bandage",
+      "nameZh": "创可贴",
+      "group": "accessory",
+      "zIndex": 43,
+      "pivot": [
+        396.5,
+        194.5
+      ],
+      "meshCols": 4,
+      "meshRows": 4,
+      "src": "./characters/kuroha/parts/prop_cheek_bandage.png",
+      "bounds": {
+        "x": 386,
+        "y": 188,
+        "w": 22,
+        "h": 15
+      },
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "id": "brow_R",
+      "name": "Right Eyebrow",
+      "nameZh": "右眉毛",
+      "group": "face",
+      "zIndex": 44,
+      "pivot": [
+        408,
+        151
+      ],
+      "meshCols": 8,
+      "meshRows": 2,
+      "src": "./characters/kuroha/parts/brow_R.png",
+      "bounds": {
+        "x": 389,
+        "y": 146,
+        "w": 33,
+        "h": 13
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "brow_L",
+      "name": "Left Eyebrow",
+      "nameZh": "左眉毛",
+      "group": "face",
+      "zIndex": 45,
+      "pivot": [
+        452,
+        151
+      ],
+      "meshCols": 8,
+      "meshRows": 2,
+      "src": "./characters/kuroha/parts/brow_L.png",
+      "bounds": {
+        "x": 440,
+        "y": 146,
+        "w": 32,
+        "h": 11
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "hair_side_R",
+      "name": "Right Side Hair",
+      "nameZh": "右侧发",
+      "group": "hair",
+      "zIndex": 46,
+      "pivot": [
+        386,
+        108
+      ],
+      "meshCols": 10,
+      "meshRows": 14,
+      "src": "./characters/kuroha/parts/hair_side_R.png",
+      "bounds": {
+        "x": 360,
+        "y": 96,
+        "w": 50,
+        "h": 123
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "hair_side_R_tip",
+      "name": "Right Side Hair Tip",
+      "nameZh": "右侧发尾",
+      "group": "hair",
+      "zIndex": 47,
+      "pivot": [
+        382,
+        188
+      ],
+      "meshCols": 6,
+      "meshRows": 8,
+      "src": "./characters/kuroha/parts/hair_side_R_tip.png",
+      "bounds": {
+        "x": 369,
+        "y": 179,
+        "w": 37,
+        "h": 51
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "hair_side_L",
+      "name": "Left Side Hair",
+      "nameZh": "左侧发",
+      "group": "hair",
+      "zIndex": 48,
+      "pivot": [
+        474,
+        108
+      ],
+      "meshCols": 10,
+      "meshRows": 14,
+      "src": "./characters/kuroha/parts/hair_side_L.png",
+      "bounds": {
+        "x": 454,
+        "y": 97,
+        "w": 47,
+        "h": 126
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "hair_side_L_tip",
+      "name": "Left Side Hair Tip",
+      "nameZh": "左侧发尾",
+      "group": "hair",
+      "zIndex": 49,
+      "pivot": [
+        480,
+        188
+      ],
+      "meshCols": 6,
+      "meshRows": 8,
+      "src": "./characters/kuroha/parts/hair_side_L_tip.png",
+      "bounds": {
+        "x": 459,
+        "y": 179,
+        "w": 35,
+        "h": 55
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "hair_bangs",
+      "name": "Front Bangs",
+      "nameZh": "前刘海",
+      "group": "hair",
+      "zIndex": 50,
+      "pivot": [
+        431,
+        94
+      ],
+      "meshCols": 14,
+      "meshRows": 12,
+      "src": "./characters/kuroha/parts/hair_bangs.png",
+      "bounds": {
+        "x": 358,
+        "y": 77,
+        "w": 151,
+        "h": 143
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "hair_bangs_center",
+      "name": "Center Bangs Lock",
+      "nameZh": "刘海中束",
+      "group": "hair",
+      "zIndex": 51,
+      "pivot": [
+        429,
+        114
+      ],
+      "meshCols": 6,
+      "meshRows": 8,
+      "src": "./characters/kuroha/parts/hair_bangs_center.png",
+      "bounds": {
+        "x": 406,
+        "y": 109,
+        "w": 47,
+        "h": 76
+      },
+      "visible": true,
+      "opacity": 1
+    },
+    {
+      "id": "prop_hairclips",
+      "name": "Silver Hairclips",
+      "nameZh": "银色发夹",
+      "group": "accessory",
+      "zIndex": 52,
+      "pivot": [
+        401,
+        136
+      ],
+      "meshCols": 4,
+      "meshRows": 4,
+      "src": "./characters/kuroha/parts/prop_hairclips.png",
+      "bounds": {
+        "x": 391,
+        "y": 128,
+        "w": 21,
+        "h": 19
+      },
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "id": "prop_round_glasses",
+      "name": "Thin Round Glasses",
+      "nameZh": "细框圆眼镜",
+      "group": "accessory",
+      "zIndex": 53,
+      "pivot": [
+        431,
+        174.5
+      ],
+      "meshCols": 10,
+      "meshRows": 6,
+      "src": "./characters/kuroha/parts/prop_round_glasses.png",
+      "bounds": {
+        "x": 376,
+        "y": 156,
+        "w": 111,
+        "h": 40
+      },
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "id": "prop_headphones",
+      "name": "Studio Headphones",
+      "nameZh": "黑色头戴耳机",
+      "group": "accessory",
+      "zIndex": 54,
+      "pivot": [
+        431,
+        128
+      ],
+      "meshCols": 12,
+      "meshRows": 8,
+      "src": "./characters/kuroha/parts/prop_headphones.png",
+      "bounds": {
+        "x": 353,
+        "y": 67,
+        "w": 157,
+        "h": 128
+      },
+      "visible": false,
+      "opacity": 1
+    },
+    {
+      "id": "prop_mood_zzz",
+      "name": "Sleepy Zzz",
+      "nameZh": "困倦 Zzz",
+      "group": "accessory",
+      "zIndex": 55,
+      "pivot": [
+        524,
+        122
+      ],
+      "meshCols": 4,
+      "meshRows": 4,
+      "src": "./characters/kuroha/parts/prop_mood_zzz.png",
+      "bounds": {
+        "x": 502,
+        "y": 90,
+        "w": 48,
+        "h": 59
+      },
+      "visible": false,
+      "opacity": 1
+    }
+  ]
+}
